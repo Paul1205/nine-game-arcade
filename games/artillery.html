@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Crater — Artillery Duel</title>
-<meta name="claude:search" content="Crater is a turn-based artillery duel where two little tanks lob shells across procedurally generated, fully destructible hills under a dusk sky. Players take turns setting angle and power, reading the shifting wind, and choosing between standard shells, heavy Big Bertha rounds and cluster bombs that blast circular craters out of the painted terrain. Pick the battlefield: dusk hills, desert badlands, frozen tundra, a volcano, or the moon with low gravity and no wind, and the weather: gusty wind, rain and snow that drag on shells, or sun whose thermals lift them. Play hot-seat against a friend or against a CPU opponent; first tank reduced to zero HP loses. A classic physics artillery game in the vein of Scorched Earth and Worms.">
+<meta name="claude:search" content="Crater is a turn-based artillery duel where two little tanks lob shells across procedurally generated, fully destructible hills under a dusk sky. Players take turns setting angle and power, reading the shifting wind, driving to better ground, and choosing between standard shells, heavy Big Bertha rounds, cluster bombs, dirt bombs that pile up earth and diggers that tunnel under an enemy. Pick the battlefield: dusk hills, desert badlands, frozen tundra, a volcano, or the moon with low gravity and no wind, and the weather: gusty wind, rain and snow that drag on shells, or sun whose thermals lift them. Two to four tanks, any mix of humans and CPU opponents; the last tank standing wins. A classic physics artillery game in the vein of Scorched Earth and Worms.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <style>
 html,body{margin:0;height:100%;background:#130c22;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#f3e9ff;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
@@ -21,6 +21,7 @@ button:active{transform:translateY(1px);box-shadow:none}
 #fire{background:linear-gradient(#ff8a4c,#e2453c);min-width:76px;letter-spacing:.06em}
 #mute{background:#2a1d45;min-width:40px;font-size:15px}
 #mute.m{color:#7d6a9c;text-decoration:line-through}
+@media (max-width:430px){#bar{gap:4px;padding:5px 4px 7px}.val{min-width:42px}button{min-width:36px;padding:0 8px}#wpn{min-width:98px}#fire{min-width:66px}}
 </style>
 </head>
 <body>
@@ -28,6 +29,7 @@ button:active{transform:translateY(1px);box-shadow:none}
 <div id="bar" class="off">
   <div class="grp"><button id="aL" aria-label="Rotate barrel left">&#9664;</button><div class="val">ANGLE<b id="aV">45°</b></div><button id="aR" aria-label="Rotate barrel right">&#9654;</button></div>
   <div class="grp"><button id="pD" aria-label="Less power">&minus;</button><div class="val">POWER<b id="pV">60</b></div><button id="pU" aria-label="More power">+</button></div>
+  <div class="grp"><button id="mL" aria-label="Drive left">&#8672;</button><div class="val">FUEL<b id="fV">60</b></div><button id="mR" aria-label="Drive right">&#8674;</button></div>
   <button id="wpn">Shell ∞</button>
   <button id="fire">FIRE</button>
   <button id="mute" aria-label="Toggle sound">&#9835;</button>
@@ -60,11 +62,17 @@ const WEAPONS = [
   { name: 'Shell', r: 30, dmg: 34, ammo: Infinity, col: '#ffe9a8', size: 3.2 },
   { name: 'Big Bertha', r: 52, dmg: 50, ammo: 2, col: '#ff9a6a', size: 5 },
   { name: 'Cluster', r: 20, dmg: 16, ammo: 3, col: '#a6ffd0', size: 3.6, cluster: 5 },
+  { name: 'Dirt Bomb', r: 38, dmg: 0, ammo: 1, col: '#d9a066', size: 4.2, dirt: true },  // piles earth up: walls, or a buried barrel
+  { name: 'Digger', r: 7, dmg: 8, ammo: 1, col: '#9ad0ff', size: 3.4, dig: true },        // bores on, then blows a cavity
 ];
 const BOMBLET = { name: 'bomblet', r: 17, dmg: 12, col: '#d6ffe8', size: 2.2 };
+const DIG_BLAST = { name: 'cavity', r: 28, dmg: 24, col: '#9ad0ff', size: 3 };
+const DIG_SPEED = 150, DIG_TIME = 0.9;
 const COLORS = [
   { body: '#37c6a6', dark: '#1f7f6e', light: '#9ff3dc', bar: '#45e0b8' },
   { body: '#ff7a59', dark: '#b8452f', light: '#ffc2a8', bar: '#ff8f6b' },
+  { body: '#a98bff', dark: '#5f45b8', light: '#d8ccff', bar: '#b59cff' },
+  { body: '#f2c53d', dark: '#a07c14', light: '#fff0b0', bar: '#ffd34d' },
 ];
 const STRATA = [[184, 110, 64], [156, 86, 54], [200, 134, 78], [132, 70, 50], [170, 100, 72], [116, 62, 54], [146, 92, 68], [98, 54, 52]];
 // scenery: colours, terrain shape, sky, weather and (for the moon) physics
@@ -121,10 +129,27 @@ let sceneSel = 'dusk', scene = SCENES.dusk, grav = G, amb = [];
 try { const v = localStorage.getItem('crater_scene'); if (SCENE_KEYS.includes(v)) sceneSel = v; } catch (e) {}
 
 // ---------- state ----------
-let mode = 'cpu', state = 'menu', tanks = [], turn = 0, startPlayer = 0, wind = 0;
+let state = 'menu', tanks = [], turn = 0, startPlayer = 0, wind = 0;
+// up to four tanks; each slot is a human, a CPU or switched off (the first two are always in)
+let slots = ['human', 'cpu', 'off', 'off'];
+try { const v = JSON.parse(localStorage.getItem('crater_slots')); if (Array.isArray(v) && v.length === 4 && v.every(x => ['human', 'cpu', 'off'].includes(x)) && v[0] !== 'off' && v[1] !== 'off') slots = v; } catch (e) {}
+const activeSlots = () => slots.map((k, i) => ({ k, i })).filter(o => o.k !== 'off');
 let projs = [], parts = [], flashes = [], floats = [], clouds = [];
-let shotHit = 0, shake = 0, banner = null, settleT = 0, winner = null, score = [0, 0], overT = 0, time = 0;
-const ai = { target: null, t: 0, wpn: 0 };
+const SHIELD_HP = 40;
+const SHOP = [
+  { name: 'Big Bertha', price: 60, give: b => b.ammo[1]++ },
+  { name: 'Cluster ×2', price: 50, give: b => { b.ammo[2] += 2; } },
+  { name: 'Dirt Bomb', price: 35, give: b => b.ammo[3]++ },
+  { name: 'Digger', price: 45, give: b => b.ammo[4]++ },
+  { name: 'Fuel +60', price: 30, give: b => { b.fuel += 60; } },
+  { name: 'Shield', price: 70, give: b => { b.shield = 1; }, once: b => b.shield },
+];
+const newBag = () => ({ ammo: [0, 0, 0, 0, 0], fuel: 0, shield: 0 });
+let killcam = null, bolt = null, skyFlash = 0, lightT = 8;
+let cash = [0, 0, 0, 0], bags = [newBag(), newBag(), newBag(), newBag()], earned = [0, 0, 0, 0], shopper = 0;
+let shotHit = 0, shake = 0, banner = null, settleT = 0, winner = null, score = [0, 0, 0, 0], overT = 0, time = 0;
+const ai = { target: null, t: 0, wpn: 0, drive: null };
+let btnDrive = 0, engT = 0;
 // CPU: aims by simulation, but misjudges the wind and never loses all of its hand tremor
 const DIFF = {
   easy:   { label: 'Easy',   s0: 2.3,  decay: 0.85, floor: 1.15, wind: 0.7 },
@@ -172,7 +197,29 @@ const sfx = {
   tick: () => tone(1100, 900, 0.03, 'square', 0.03),
   win: () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, f, 0.25, 'triangle', 0.12), i * 120)),
   hit: () => tone(320, 120, 0.15, 'sawtooth', 0.08),
+  thunder: () => { noise(0.08, 6000, 0.35); setTimeout(() => noise(1.6, 420, 0.55), 160); },
+  thud: () => { noise(0.45, 260, 0.5); tone(70, 35, 0.3, 'sine', 0.3); },
+  drill: () => noise(0.12, 2400, 0.08),
+  engine: () => tone(70 + Math.random() * 12, 55, 0.09, 'sawtooth', 0.035),
 };
+function engine(dt) { engT -= dt; if (engT <= 0) { engT = 0.09; sfx.engine(); } }
+let wxNodes = null;
+function wxAudio() { // a continuous bed of rain hiss or wind, following the gusts
+  if (!actx || !noiseBuf) return;
+  try {
+    if (!wxNodes) {
+      const src = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain();
+      src.buffer = noiseBuf; src.loop = true; f.type = 'lowpass'; g.gain.value = 0;
+      src.connect(f).connect(g).connect(actx.destination); src.start(); wxNodes = { f, g };
+    }
+    const ew = Math.abs(wind * gust(time)), q = state === 'menu' ? 0.5 : 1;
+    let vol = 0, fq = 600;
+    if (weather === 'rain') { vol = 0.07; fq = 3200; } else if (weather === 'snow') { vol = 0.018 + 0.004 * ew; fq = 500; }
+    else if (weather !== 'none') { vol = (weather === 'wind' ? 0.012 : 0.004) * ew; fq = 380 + 40 * ew; }
+    const t = actx.currentTime;
+    wxNodes.g.gain.setTargetAtTime(muted ? 0 : vol * q, t, 0.25); wxNodes.f.frequency.setTargetAtTime(fq, t, 0.25);
+  } catch (e) {}
+}
 function setMuted(m) {
   muted = m; $('mute').classList.toggle('m', m);
   try { localStorage.setItem('crater_muted', m ? '1' : '0'); } catch (e) {}
@@ -185,11 +232,11 @@ function chooseScene() {
   const ks = SCENE_KEYS.filter(k => k !== 'random' && SCENES[k] !== scene);
   return SCENES[pick(ks)];
 }
-function genWorld() {
+function genWorld(n) {
   const S = scene = chooseScene();
   grav = G * (S.g || 1);
   weather = S.noWind ? 'none' : weatherSel === 'random' ? pick(S.wx) : weatherSel;
-  WX = WEATHERS[weather]; gph = rand(0, TAU);
+  WX = WEATHERS[weather]; gph = rand(0, TAU); lightT = rand(5, 10);
   const p = [rand(0, TAU), rand(0, TAU), rand(0, TAU), rand(0, TAU)];
   const bump = rand(S.bump[0], S.bump[1]);
   for (let x = 0; x < W; x++) {
@@ -203,8 +250,11 @@ function genWorld() {
     }
     surf[x] = clamp(h, H * 0.28, H * 0.86);
   }
-  const x1 = Math.round(rand(80, 180)), x2 = Math.round(W - rand(80, 180));
-  for (const cx of [x1, x2]) {
+  const xs = [];
+  if (n === 2) xs.push(Math.round(rand(80, 180)), Math.round(W - rand(80, 180)));
+  else for (let i = 0; i < n; i++) xs.push(Math.round(clamp(90 + i * (W - 180) / (n - 1) + (i && i < n - 1 ? rand(-25, 25) : rand(-15, 30) * (i ? -1 : 1)), 70, W - 70)));
+  const x1 = xs[0], x2 = xs[n - 1];
+  for (const cx of xs) {
     let h = 0; for (let d = -6; d <= 6; d++) h += surf[cx + d]; h /= 13;
     for (let d = -42; d <= 42; d++) {
       const x = cx + d; if (x < 0 || x >= W) continue;
@@ -212,7 +262,7 @@ function genWorld() {
       surf[x] = surf[x] * (1 - a) + h * a;
     }
   }
-  const clear = x => Math.abs(x - x1) > 64 && Math.abs(x - x2) > 64 && x > 12 && x < W - 12;
+  const clear = x => xs.every(p => Math.abs(x - p) > 64) && x > 12 && x < W - 12;
   mask.fill(0);
   const ph1 = rand(0, TAU), ph2 = rand(0, TAU), st = S.strata, tp = S.top, bd = S.bed, lava = S.bed[0] > 200;
   for (let x = 0; x < W; x++) {
@@ -283,7 +333,7 @@ function genWorld() {
   thermals = [];
   if (WX.thermals) for (let k = 0; k < 60 && thermals.length < 3; k++) {
     const x = rand(x1 + 110, x2 - 110);
-    if (thermals.every(c => Math.abs(c.x - x) > 150)) thermals.push({ x, w: rand(26, 42), s: rand(170, 240) });
+    if (thermals.every(c => Math.abs(c.x - x) > 150) && xs.every(p => Math.abs(p - x) > 90)) thermals.push({ x, w: rand(26, 42), s: rand(170, 240) });
   }
   wxp = [];
   const nw = { rain: 190, snow: 150, wind: 46, sun: 0 }[weather] || 0;
@@ -298,7 +348,7 @@ function genWorld() {
     const x = rand(0, W);
     amb.push({ x, y: S.amb === 'flies' ? surf[x | 0] - rand(12, 90) : rand(0, H), s: rand(0.5, 1), ph: rand(0, TAU) });
   }
-  return [x1, x2];
+  return xs;
 }
 
 function ridge(style, x, by, amp, a) {
@@ -412,11 +462,43 @@ function carve(cx, cy, r) {
   return samples;
 }
 
+function scorch(cx, cy, r) { // soot and dark earth sprayed onto the exposed surface around a blast
+  const R2 = r * 2.3, x0 = Math.max(0, Math.floor(cx - R2)), x1 = Math.min(W - 1, Math.ceil(cx + R2));
+  const y0 = Math.max(1, Math.floor(cy - R2)), y1 = Math.min(BEDROCK - 1, Math.ceil(cy + R2));
+  if (x1 < x0 || y1 < y0) return;
+  for (let k = 0; k < r * 4; k++) {
+    const a = rand(0, TAU), d = r + 2 + Math.pow(Math.random(), 1.6) * r * 1.2;
+    let x = Math.round(cx + Math.cos(a) * d), y = Math.round(cy + Math.sin(a) * d);
+    if (x < x0 || x > x1 || y < y0 || y > y1) continue;
+    while (y > y0 && mask[(y - 1) * W + x]) y--; // walk up to the open surface
+    if (!mask[y * W + x] || mask[(y - 1) * W + x]) continue;
+    const f = 0.45 * (1 - (d - r) / (r * 1.4));
+    for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
+      const i = (y + dy) * W + x + dx; if (x + dx > x1 || !mask[i]) continue;
+      const c = pix[i]; pix[i] = pack((c & 255) * (1 - f) + 44 * f, ((c >> 8) & 255) * (1 - f) + 32 * f, ((c >> 16) & 255) * (1 - f) + 28 * f);
+    }
+  }
+  tctx.putImageData(img, 0, 0, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+}
+function addDirt(cx, cy, r) {
+  const st = scene.strata, L = st.length, r2 = r * r;
+  const x0 = Math.max(0, Math.floor(cx - r)), x1 = Math.min(W - 1, Math.ceil(cx + r));
+  const y0 = Math.max(0, Math.floor(cy - r)), y1 = Math.min(BEDROCK - 1, Math.ceil(cy + r));
+  if (x1 < x0 || y1 < y0) return;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const dx = x - cx, dy = y - cy, i = y * W + x;
+    if (dx * dx + dy * dy >= r2 || mask[i]) continue;
+    const c = st[((Math.floor(y / 15) % L) + L) % L], n = Math.random() * 16 - 8, k = 0.8 + 0.1 * (dy / r);
+    mask[i] = 1; base[i] = pix[i] = pack((c[0] + n) * k, (c[1] + n) * k, (c[2] + n) * k);
+  }
+  tctx.putImageData(img, 0, 0, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+}
+
 // ---------- tanks ----------
-function mkTank(id, x) {
-  return { id, x, y: 0, vy: 0, hp: 100, disp: 100, angle: id ? 135 : 45, power: 62, tilt: 0, ammo: WEAPONS.map(w => w.ammo),
+function mkTank(id, x, slot, cpu) {
+  return { id, slot, cpu, x, y: 0, vy: 0, hp: 100, disp: 100, angle: x > W / 2 ? 135 : 45, power: 62, tilt: 0, ammo: WEAPONS.map(w => w.ammo),
     weapon: 0, falling: false, fallStart: 0, hurtT: 0, blink: rand(1, 4), recoil: 0, dead: false,
-    skill: DIFF[diff].s0, ghost: null, sink: 0, slide: 0, st: { shots: 0, hits: 0, dmg: 0, best: 0 } };
+    skill: DIFF[diff].s0, ghost: null, sink: 0, slide: 0, fuel: FUEL0, tread: 0, shield: 0, st: { shots: 0, hits: 0, dmg: 0, best: 0, kills: 0 } };
 }
 function grounded(t) {
   const y = Math.floor(t.y);
@@ -427,7 +509,7 @@ function placeTank(t) { t.y = 0; while (!grounded(t) && t.y < H) t.y++; const r 
 // How the hull rests on the ground under it: the base lies on the top envelope of the
 // surface across its width. If that envelope's segment under the centre ends in thin air,
 // the centre of mass overhangs the edge and the tank tips off (dir says which way).
-const FOOT = 17, REACH = 26;
+const FOOT = 17, REACH = 26, FUEL0 = 60, DRIVE = 46, CLIMB = 7;
 function rest(t) {
   const y0 = Math.floor(t.y), pts = [];
   for (let dx = -FOOT; dx <= FOOT; dx++) {
@@ -454,22 +536,51 @@ function rest(t) {
   return { dir: 0, tilt, sink: clamp(yc - t.y, 0, 12) };
 }
 const baseY = t => t.y + (t.sink || 0);
+// driving: one pixel at a time, climbing steps up to CLIMB px; anything steeper is a wall
+function embedded(t) { const y = Math.floor(t.y) - 1; for (let dx = -FOOT + 2; dx <= FOOT - 2; dx += 2) if (solid(t.x + dx, y)) return true; return false; }
+function drive(t, dir, dt) {
+  if (t.fuel <= 0 || t.falling || t.slide || t.dead) return 0;
+  let mv = Math.min(DRIVE * dt, t.fuel), moved = 0;
+  while (mv > 0) {
+    const st = Math.min(1, mv); mv -= st;
+    const ox = t.x, oy = t.y;
+    t.x = clamp(t.x + dir * st, FOOT + 1, W - FOOT - 1);
+    if (t.x === ox) break;
+    let lift = 0;
+    while (embedded(t) && lift < CLIMB) { t.y -= 1; lift++; }
+    if (embedded(t)) { t.x = ox; t.y = oy; break; }
+    moved += st;
+  }
+  t.fuel = Math.max(0, t.fuel - moved); t.tread += moved * dir;
+  return moved;
+}
 function pivot(t) { return { x: t.x + 16 * TS * Math.sin(t.tilt), y: baseY(t) - 16 * TS * Math.cos(t.tilt) }; }
 function muzzle(t, ang) {
   const p = pivot(t), a = ang * Math.PI / 180, dx = Math.cos(a), dy = -Math.sin(a);
   return { x: p.x + dx * 24 * TS, y: p.y + dy * 24 * TS, dx, dy };
 }
-const isCPU = i => mode === 'cpu' && i === 1;
-const names = () => mode === 'cpu' ? ['You', 'CPU'] : ['Player 1', 'Player 2'];
+const isCPU = i => !!(tanks[i] && tanks[i].cpu);
+function names() { // 'You' and 'CPU' when it is one human against the machine(s)
+  const hum = tanks.filter(t => !t.cpu).length, cpus = tanks.filter(t => t.cpu).length;
+  let c = 0;
+  return tanks.map(t => t.cpu ? (cpus === 1 ? 'CPU' : 'CPU ' + (++c)) : hum === 1 && cpus ? 'You' : 'Player ' + (t.slot + 1));
+}
 function hurt(t, dm) {
   if (t.dead || dm <= 0) return;
+  if (t.shield > 0) { // the bubble takes it first
+    const ab = Math.min(t.shield, dm); t.shield -= ab; dm -= ab;
+    floats.push({ x: t.x, y: t.y - 58, text: t.shield > 0 ? 'shield −' + ab : 'shield down!', col: '#a8ecff', t: 0 }); sfx.tick();
+    if (dm <= 0) return;
+  }
   const sh = state === 'fly' ? tanks[turn] : null;
   if (sh && sh !== t) { sh.st.dmg += Math.min(dm, t.hp); shotHit += Math.min(dm, t.hp); }
   t.hp = Math.max(0, t.hp - dm); t.hurtT = 0.7;
   floats.push({ x: t.x, y: t.y - 44, text: '-' + dm, col: '#fff0c0', t: 0 });
   sfx.hit();
   if (t.hp <= 0) {
-    t.dead = true; shake += 10;
+    t.dead = true; shake += 10; if (sh && sh !== t) sh.st.kills++;
+    if (sh && !killcam) killcam = { x: t.x, y: t.y - 14, t: 0 };
+    floats.push({ x: t.x, y: t.y - 70, text: 'K.O.!', col: '#ffd27a', t: 0 });
     flashes.push({ x: t.x, y: t.y - 10, r: 46, t: 0 });
     for (let i = 0; i < 40; i++) {
       const a = rand(0, TAU), sp = rand(80, 320);
@@ -489,7 +600,7 @@ function hitTest(p) {
   if (p.x < -60 || p.x > W + 60 || p.y > H + 20) return 'out';
   if (solid(p.x, p.y)) return 'ground';
   for (const t of tanks) {
-    if (t === p.owner && p.age < 0.25) continue;
+    if ((t === p.owner && p.age < 0.25) || (p.owner && p.owner.virt === t)) continue;
     const c = Math.sin(t.tilt), dx = p.x - t.x, dy = p.y - baseY(t);
     if (Math.abs(dx) < 16 * TS && dy > -23 * TS + dx * c && dy < 1 + dx * c) return 'tank';
   }
@@ -519,9 +630,17 @@ function fire() {
 }
 
 function explode(x, y, w, src) {
+  if (w.dirt) { // no blast: a ball of earth lands here
+    addDirt(x, y, w.r);
+    for (let i = 0; i < 40; i++) { const a = rand(0, TAU), sp = rand(30, 160); parts.push({ x: x + Math.cos(a) * w.r * 0.7, y: y + Math.sin(a) * w.r * 0.7, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 60, t: 0, life: rand(0.6, 1.4), size: rand(2, 4), kind: 0, col: pick(scene.debris) }); }
+    for (let i = 0; i < 10; i++) parts.push({ x: x + rand(-w.r, w.r) * 0.6, y: y + rand(-w.r, w.r) * 0.6, vx: rand(-20, 20), vy: rand(-30, -5), t: 0, life: rand(0.8, 1.6), size: rand(8, 14), kind: 1, col: '' });
+    shake += 4; sfx.thud(); return;
+  }
   const samples = carve(x, y, w.r);
   if (!samples.length) samples.push(...scene.debris);
+  scorch(x, y, w.r);
   for (const t of tanks) {
+    if (src && src.owner === t && src.age < 0.15) continue; // point-blank: a buried tank can blast its way out
     const d = Math.hypot(x - t.x, y - (baseY(t) - 10 * TS)), R = w.r + 16;
     if (d < R) hurt(t, Math.round(w.dmg * Math.min(1, (1 - d / R) * 1.3)));
   }
@@ -545,31 +664,84 @@ function explode(x, y, w, src) {
 }
 
 // ---------- AI ----------
-function planAI() {
-  const t = tanks[turn], e = tanks[1 - turn], dir = e.x < t.x ? -1 : 1;
-  const D = DIFF[diff], realWind = wind;
-  if (!scene.noWind) wind = wind + rand(-1, 1) * D.wind * Math.max(2, Math.abs(wind)); // its read of the wind is off
-  wxMis = 1 + rand(-1, 1) * D.wind * 1.2; // ...and of the drag and thermals
+function bestShot(t, e, dir, da, dp) {
   let best = null, bd = 1e9;
-  for (let a = 12; a <= 84; a += 3) for (let pw = 25; pw <= 100; pw += 2.5) {
+  for (let a = 12; a <= 84; a += da) for (let pw = 25; pw <= 100; pw += dp) {
     const A = dir > 0 ? a : 180 - a, r = simulate(t, A, pw);
     if (!r) continue;
     const d = Math.hypot(r.x - e.x, r.y - (e.y - 8));
     if (d < bd) { bd = d; best = { A, pw }; }
   }
+  return { best, bd };
+}
+function planAI(replan) {
+  const t = tanks[turn];
+  let e = null, ev = 1e9; // weakest nearby enemy, with a little whim
+  for (const o of tanks) if (o !== t && !o.dead) { const v = o.hp + Math.abs(o.x - t.x) * 0.08 + rand(0, 25); if (v < ev) { ev = v; e = o; } }
+  const dir = e.x < t.x ? -1 : 1;
+  const D = DIFF[diff], realWind = wind;
+  if (!scene.noWind) wind = wind + rand(-1, 1) * D.wind * Math.max(2, Math.abs(wind)); // its read of the wind is off
+  wxMis = 1 + rand(-1, 1) * D.wind * 1.2; // ...and of the drag and thermals
+  let { best, bd } = bestShot(t, e, dir, 3, 2.5);
+  if (!replan && bd > 35 && t.fuel >= 15) { // no clean shot from here: look for a better spot within reach
+    let go = null, gd = bd - 15;
+    for (const off of [-45, -25, 25, 45]) {
+      if (Math.abs(off) > t.fuel) continue;
+      const v = { ...t, virt: t }, dirn = Math.sign(off); let left = Math.abs(off);
+      while (left > 0) { const m = drive(v, dirn, Math.min(left, 10) / DRIVE); if (!m) break; left -= m; }
+      const y0 = v.y; while (!grounded(v) && v.y < H) v.y++;
+      if (v.y - y0 > 30 || Math.abs(v.x - t.x) < 8) continue; // a nasty drop, or a wall in the way
+      const r = rest(v); if (r.dir) continue; v.tilt = r.tilt; v.sink = r.sink;
+      const c = bestShot(v, e, dir, 6, 5);
+      if (c.bd < gd) { gd = c.bd; go = v.x; }
+    }
+    if (go !== null) { wind = realWind; wxMis = 1; ai.drive = { x: go, t: 0 }; ai.target = null; return; }
+  }
   wind = realWind; wxMis = 1;
   if (!best) best = { A: dir > 0 ? 50 : 130, pw: 70 };
   best.A = clamp(best.A + rand(-1, 1) * t.skill * 6, 2, 178);
   best.pw = clamp(best.pw + rand(-1, 1) * t.skill * 7, 10, 100);
-  t.skill = Math.max(D.floor, t.skill * D.decay);
+  if (!replan) t.skill = Math.max(D.floor, t.skill * D.decay);
   let wpn = 0;
   if (t.ammo[1] > 0 && bd < 30 && Math.random() < 0.55) wpn = 1;
   else if (t.ammo[2] > 0 && Math.random() < 0.3) wpn = 2;
-  ai.target = best; ai.wpn = wpn; ai.t = 0;
+  else if (t.ammo[4] > 0 && bd < 30 && Math.random() < 0.3) { // undermine: land it on the ground just in front of the target
+    const c = bestShot(t, { x: e.x - dir * 40, y: e.y + 14 }, dir, 3, 2.5); if (c.best) { best = c.best; wpn = 4; }
+  }
+  else if (t.ammo[3] > 0 && bd < 30 && Math.random() < 0.2) wpn = 3; // or bury it
+  ai.target = best; ai.wpn = wpn; ai.t = 0; ai.drive = null;
 }
 
 // ---------- flow ----------
-function menuBackdrop() { const [x1, x2] = genWorld(); tanks = [mkTank(0, x1), mkTank(1, x2)]; tanks.forEach(placeTank); wind = 0; newWind(true); }
+function makeTanks() {
+  const act = activeSlots(), xs = genWorld(act.length);
+  tanks = act.map((o, i) => mkTank(i, xs[i], o.i, o.k === 'cpu')); tanks.forEach(placeTank);
+}
+function menuBackdrop() { makeTanks(); wind = 0; newWind(true); }
+function setSlot(i) {
+  const order = i < 2 ? ['human', 'cpu'] : ['off', 'human', 'cpu'];
+  slots[i] = order[(order.indexOf(slots[i]) + 1) % order.length];
+  try { localStorage.setItem('crater_slots', JSON.stringify(slots)); } catch (e) {}
+  score = [0, 0, 0, 0]; cash = [0, 0, 0, 0]; bags = bags.map(newBag); menuBackdrop();
+}
+function toMenu() { state = 'menu'; score = [0, 0, 0, 0]; cash = [0, 0, 0, 0]; bags = bags.map(newBag); }
+function buy(i, item) {
+  const it = SHOP[item], b = bags[i];
+  if (!it || cash[i] < it.price || (it.once && it.once(b))) return false;
+  cash[i] -= it.price; it.give(b); return true;
+}
+function cpuShop(i) { // spend most of it, favouring a shield and the heavy stuff
+  for (let n = 0; n < 6; n++) {
+    const ok = SHOP.map((it, k) => k).filter(k => cash[i] >= SHOP[k].price && !(SHOP[k].once && SHOP[k].once(bags[i])));
+    if (!ok.length || cash[i] < 80 && Math.random() < 0.4) break;
+    buy(i, ok.includes(5) && Math.random() < 0.6 ? 5 : pick(ok));
+  }
+}
+function nextShopper(from) { // humans shop in turn; then the round starts
+  for (let i = from; i < tanks.length; i++) if (!tanks[i].cpu) { shopper = i; state = 'shop'; return; }
+  startMatch();
+}
+function nextRound() { tanks.forEach((t, i) => { if (t.cpu) cpuShop(i); }); nextShopper(0); }
 function cycleWeather(d) {
   if (scene.noWind && sceneSel === 'moon') return;
   weatherSel = WEATHER_KEYS[(WEATHER_KEYS.indexOf(weatherSel) + d + WEATHER_KEYS.length) % WEATHER_KEYS.length];
@@ -589,20 +761,20 @@ function newWind(fresh) { // drifts between turns, so your last shot stays a use
   wind = fresh ? (Math.random() < 0.12 ? 0 : Math.round(rand(-7, 7) * 2) / 2) : Math.round((wind + rand(-2.5, 2.5)) * 2) / 2;
   wind = clamp(wind, -cap, cap);
 }
-function startMatch(m) {
-  if (m) mode = m;
-  const [x1, x2] = genWorld();
-  tanks = [mkTank(0, x1), mkTank(1, x2)];
-  tanks.forEach(placeTank);
+function startMatch(preset) {
+  if (preset) { slots = preset; score = [0, 0, 0, 0]; cash = [0, 0, 0, 0]; bags = bags.map(newBag); try { localStorage.setItem('crater_slots', JSON.stringify(slots)); } catch (e) {} }
+  makeTanks();
+  tanks.forEach((t, i) => { const b = bags[i]; b.ammo.forEach((n, k) => { t.ammo[k] += n; }); t.fuel += b.fuel; t.shield = b.shield ? SHIELD_HP : 0; bags[i] = newBag(); });
   projs = []; parts = []; flashes = []; floats = [];
-  turn = startPlayer; startPlayer ^= 1; winner = null; wind = 0;
+  turn = startPlayer % tanks.length; startPlayer++; winner = null; wind = 0;
   newWind(true); beginTurn();
 }
 function beginTurn() {
   const t = tanks[turn];
   if (t.ammo[t.weapon] <= 0) t.weapon = 0;
   state = 'aim'; settleT = 0;
-  banner = { text: isCPU(turn) ? 'CPU is aiming…' : mode === 'cpu' ? 'Your turn' : names()[turn] + '’s turn', col: COLORS[turn].body, t: 0 };
+  const nm = names()[turn];
+  banner = { text: isCPU(turn) ? nm + ' is aiming…' : nm === 'You' ? 'Your turn' : nm + '’s turn', col: COLORS[t.slot].body, t: 0 };
   if (isCPU(turn)) planAI();
 }
 function endTurn() {
@@ -610,9 +782,11 @@ function endTurn() {
   const alive = tanks.filter(t => t.hp > 0);
   if (alive.length < 2) {
     winner = alive[0] || null; if (winner) score[winner.id]++;
+    tanks.forEach((t, i) => { earned[i] = 50 + Math.round(t.st.dmg * 0.6) + 25 * t.st.kills + (t.hp > 0 ? 20 : 0) + (t === winner ? 30 : 0); cash[i] += earned[i]; });
     state = 'over'; overT = 0; sfx.win(); return;
   }
-  turn = 1 - turn; newWind(); beginTurn();
+  do turn = (turn + 1) % tanks.length; while (tanks[turn].hp <= 0);
+  newWind(); beginTurn();
 }
 const humanAim = () => state === 'aim' && !isCPU(turn);
 function adjust(da, dp) {
@@ -624,7 +798,7 @@ function cycleWeapon(to) {
   if (!humanAim()) return;
   const t = tanks[turn];
   if (to !== undefined) { if (t.ammo[to] > 0) t.weapon = to; }
-  else for (let k = 1; k <= 3; k++) { const n = (t.weapon + k) % 3; if (t.ammo[n] > 0) { t.weapon = n; break; } }
+  else for (let k = 1; k <= WEAPONS.length; k++) { const n = (t.weapon + k) % WEAPONS.length; if (t.ammo[n] > 0) { t.weapon = n; break; } }
   sfx.tick();
 }
 
@@ -635,12 +809,23 @@ function update(dt) {
   shake = Math.max(0, shake - dt * 30) * Math.pow(0.02, dt);
   if (banner) { banner.t += dt; if (banner.t > 1.6) banner = null; }
   updateAmbient(dt); updateWeather(dt);
+  skyFlash = Math.max(0, skyFlash - dt * 2.5); if (bolt) { bolt.t += dt; if (bolt.t > 0.35) bolt = null; }
+  if (weather === 'rain' && state === 'aim' && !killcam) { lightT -= dt; if (lightT <= 0) { lightT = rand(9, 18); strike(); } }
   for (const c of clouds) { c.x += (wind * 4 + 4) * c.s * dt; if (c.x > W + 160) c.x = -160; if (c.x < -160) c.x = W + 160; }
   if (humanAim()) {
     const rate = (k, d) => keys[k] !== undefined && (keys[k] += dt) > 0.25 ? d * dt : 0;
     adjust(rate('ArrowLeft', 40) - rate('ArrowRight', 40), rate('ArrowUp', 35) - rate('ArrowDown', 35));
   }
-  if (state === 'aim' && isCPU(turn) && ai.target) {
+  if (humanAim()) {
+    const dir = (keys.a !== undefined || keys.A !== undefined || btnDrive < 0 ? -1 : 0) + (keys.d !== undefined || keys.D !== undefined || btnDrive > 0 ? 1 : 0);
+    if (dir) { const mv = drive(tanks[turn], dir, dt); if (mv) engine(dt); }
+  }
+  if (state === 'aim' && isCPU(turn) && ai.drive) {
+    const t = tanks[turn], dx = ai.drive.x - t.x; ai.drive.t += dt;
+    const mv = Math.abs(dx) > 0.5 && ai.drive.t > 0.5 ? drive(t, Math.sign(dx), dt) : 0;
+    if (mv) engine(dt);
+    if (ai.drive.t > 0.5 && (!mv || Math.abs(dx) <= 1)) { if (!t.falling && !t.slide) { ai.drive = null; planAI(true); } }
+  } else if (state === 'aim' && isCPU(turn) && ai.target) {
     const t = tanks[turn]; ai.t += dt;
     if (ai.t > 0.6) {
       t.weapon = ai.wpn;
@@ -654,14 +839,31 @@ function update(dt) {
     const p = projs[i];
     p.acc += dt;
     while (p.acc >= STEP && !p.dead) {
-      p.acc -= STEP; physStep(p);
+      p.acc -= STEP;
+      if (p.drill) { // boring through the ground in a straight line
+        p.x += p.dx * DIG_SPEED * STEP; p.y += p.dy * DIG_SPEED * STEP; p.age += STEP; p.drill -= STEP; p.dd += DIG_SPEED * STEP;
+        if (p.dd >= 4) { p.dd = 0; carve(p.x, p.y, p.w.r); }
+        const h = hitTest(p);
+        const under = p.tgt && Math.hypot(p.x - p.tgt.x, p.y - p.tgt.y) < 6;
+        if (under || p.drill <= 0 || p.y >= BEDROCK - 2 || h === 'tank' || h === 'out') { p.dead = true; explode(p.x, p.y, DIG_BLAST, p); }
+        continue;
+      }
+      physStep(p);
       const h = hitTest(p);
+      if (h === 'tank' && p.w.dig) { p.dead = true; explode(p.x, p.y, DIG_BLAST, p); continue; }
+      if (h === 'ground' && p.w.dig && !p.drill) { // turn into a drill, heading for the nearest tank, slightly downhill
+        let tg = null, best = 1e9; for (const t of tanks) if (!t.dead && t !== p.owner && Math.abs(t.x - p.x) < best) { best = Math.abs(t.x - p.x); tg = t; }
+        if (tg && best < DIG_SPEED * DIG_TIME) { p.tgt = { x: tg.x, y: tg.y + 16 }; const vx = p.tgt.x - p.x, vy = p.tgt.y - p.y, n = Math.hypot(vx, vy) || 1; p.dx = vx / n; p.dy = vy / n; }
+        else { p.dx = (Math.sign(p.vx) || 1) * 0.92; p.dy = 0.39; }
+        p.drill = DIG_TIME; p.dd = 0; sfx.drill(); continue;
+      }
       if (h) {
         p.dead = true;
         if (h === 'out') floats.push({ x: clamp(p.x, 40, W - 40), y: clamp(p.y, 60, H - 40), text: 'Miss!', col: '#ffd6f0', t: 0 });
         else explode(p.x, p.y, p.w, p);
       }
     }
+    if (p.drill && Math.random() < 0.5) parts.push({ x: p.x, y: p.y, vx: rand(-60, 60), vy: rand(-90, -20), t: 0, life: rand(0.2, 0.5), size: rand(1, 2), kind: 2, col: '' });
     if (p.age > 15) p.dead = true;
     p.trail.push(p.x, p.y); if (p.trail.length > 40) p.trail.splice(0, 2);
     if (p.main && p.path.length < 800) p.path.push(p.x, p.y);
@@ -682,7 +884,7 @@ function update(dt) {
       t.falling = false; t.vy = 0;
       const f = t.y - t.fallStart;
       if (f > 30) { hurt(t, Math.round((f - 30) * 0.22)); shake += 3; }
-      for (let i = 0; i < 10; i++) parts.push({ x: t.x + rand(-16, 16), y: t.y - 2, vx: rand(-40, 40), vy: rand(-30, -5), t: 0, life: rand(0.5, 1), size: rand(4, 7), kind: 1, col: '' });
+      if (f > 6) for (let i = 0; i < 10; i++) parts.push({ x: t.x + rand(-16, 16), y: t.y - 2, vx: rand(-40, 40), vy: rand(-30, -5), t: 0, life: rand(0.5, 1), size: rand(4, 7), kind: 1, col: '' });
     }
     if (!t.falling) {
       const r = rest(t);
@@ -720,6 +922,18 @@ function update(dt) {
 }
 
 // ---------- weather ----------
+function strike() { // lightning finds the highest point on the field: a hill, or a tank sitting on one
+  let bx = W / 2, by = H, hit = null;
+  for (let x = 4; x < W - 4; x += 3) { let y = 0; while (y < H && !solid(x, y)) y++; if (y < by) { by = y; bx = x; } }
+  for (const t of tanks) if (!t.dead && t.y - 30 < by + 4) { by = t.y - 30; bx = t.x; hit = t; }
+  const pts = [[bx + rand(-70, 70), -10]]; const n = 11;
+  for (let i = 1; i < n; i++) { const f = i / n; pts.push([pts[0][0] + (bx - pts[0][0]) * f + rand(-14, 14), -10 + (by + 10) * f]); }
+  pts.push([bx, by]); bolt = { pts, t: 0 }; skyFlash = 1; shake += 3;
+  if (hit) { const dm = Math.min(12, hit.hp - 1); floats.push({ x: hit.x, y: hit.y - 58, text: 'Zap!', col: '#e8f4ff', t: 0 }); if (dm > 0) hurt(hit, dm); }
+  else { carve(bx, by + 2, 9); for (let i = 0; i < 14; i++) parts.push({ x: bx, y: by, vx: rand(-120, 120), vy: rand(-200, -40), t: 0, life: rand(0.3, 0.7), size: rand(1, 2.5), kind: 2, col: '' }); }
+  sfx.thunder();
+}
+
 function updateAmbient(dt) {
   const k = scene.amb;
   for (const a of amb) {
@@ -801,7 +1015,7 @@ function button(x, y, w, h, label, act, col) {
 }
 
 function drawTank(t, active) {
-  const c = COLORS[t.id], flick = t.hurtT > 0 && Math.floor(t.hurtT * 20) % 2 === 0;
+  const c = COLORS[t.slot], flick = t.hurtT > 0 && Math.floor(t.hurtT * 20) % 2 === 0;
   const body = t.dead ? '#3b3040' : flick ? '#ffffff' : c.body;
   const light = t.dead ? '#564a5c' : c.light, dark = t.dead ? '#241c2a' : c.dark;
   ctx.save(); ctx.translate(t.x, baseY(t)); ctx.rotate(t.tilt); ctx.scale(TS, TS);
@@ -821,6 +1035,7 @@ function drawTank(t, active) {
   ctx.fillStyle = '#2a2233'; rr(-17, -8, 34, 8, 4); ctx.fill();
   ctx.fillStyle = '#6d6478';
   for (const wx of [-12, -4, 4, 12]) { ctx.beginPath(); ctx.arc(wx, -4, 2.6, 0, TAU); ctx.fill(); }
+  ctx.fillStyle = '#4a4256'; for (let k = 0; k < 6; k++) { const px = ((k * 6 + t.tread * 1.5) % 36 + 36) % 36 - 18; ctx.fillRect(px, -8, 1.6, 1.4); }
   // hull
   ctx.fillStyle = body; ctx.beginPath(); ctx.moveTo(-16, -7); ctx.lineTo(16, -7); ctx.lineTo(12, -14); ctx.lineTo(-12, -14); ctx.closePath(); ctx.fill();
   ctx.fillStyle = light; ctx.fillRect(-11.5, -14, 23, 1.8);
@@ -843,7 +1058,7 @@ function drawTank(t, active) {
   }
   if (!t.dead) {
     ctx.strokeStyle = '#1a1022'; ctx.lineWidth = 1.2; ctx.beginPath();
-    if (t.id === 1) { ctx.moveTo(-6.5, -22); ctx.lineTo(-2, -20.6); ctx.moveTo(6.5, -22); ctx.lineTo(2, -20.6); }
+    if (t.cpu) { ctx.moveTo(-6.5, -22); ctx.lineTo(-2, -20.6); ctx.moveTo(6.5, -22); ctx.lineTo(2, -20.6); }
     else { ctx.arc(0, -14.6, 1.8, 0.2, Math.PI - 0.2); }
     ctx.stroke();
   }
@@ -860,7 +1075,7 @@ function drawTank(t, active) {
 
 function drawGhost(t) {
   const g = t.ghost; if (!g || g.path.length < 4) return;
-  const c = COLORS[t.id];
+  const c = COLORS[t.slot];
   ctx.save(); ctx.strokeStyle = c.light; ctx.globalAlpha = 0.38; ctx.lineWidth = 2; ctx.setLineDash([3, 6]);
   ctx.beginPath(); ctx.moveTo(g.path[0], g.path[1]);
   for (let i = 2; i < g.path.length; i += 4) ctx.lineTo(g.path[i], g.path[i + 1]);
@@ -874,11 +1089,32 @@ function drawGhost(t) {
   }
   ctx.restore();
 }
+const hudHeight = () => tanks.length > 2 ? 2 * 30 * ui + 4 + 14 : 42 * ui + 14;
 function drawHUD() {
-  const u = ui, m = 8, pw = 190 * u, ph = 42 * u, nm = names();
+  const u = ui, m = 8, nm = names(), n = tanks.length;
   ctx.textBaseline = 'middle';
-  for (let i = 0; i < 2; i++) {
-    const t = tanks[i], c = COLORS[i], x = i ? W - m - pw : m, y = m;
+  if (n > 2) { // compact panels: left half of the field stacked on the left, the rest on the right
+    const pw = 168 * u, ph = 30 * u, half = Math.ceil(n / 2);
+    for (let i = 0; i < n; i++) {
+      const t = tanks[i], c = COLORS[t.slot], right = i >= half, x = right ? W - m - pw : m, y = m + (right ? i - half : i) * (ph + 4);
+      const act = (state === 'aim' || state === 'fly') && turn === i;
+      ctx.globalAlpha = t.dead ? 0.55 : 1;
+      ctx.fillStyle = 'rgba(20,10,36,0.62)'; rr(x, y, pw, ph, 8 * u); ctx.fill();
+      ctx.strokeStyle = act ? c.light : 'rgba(255,255,255,0.12)'; ctx.lineWidth = act ? 2 : 1; ctx.stroke();
+      ctx.fillStyle = c.body; ctx.beginPath(); ctx.arc(x + 10 * u, y + 10 * u, 4 * u, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.font = font(11 * u, 700); ctx.fillText(nm[i], x + 18 * u, y + 10.5 * u);
+      ctx.textAlign = 'right'; ctx.fillStyle = '#ffd98a'; ctx.font = font(10 * u, 700); ctx.fillText('★ ' + score[i], x + pw - 8 * u, y + 10.5 * u);
+      const bx = x + 8 * u, by = y + 18 * u, bw = pw - 16 * u, bh = 8 * u;
+      ctx.fillStyle = 'rgba(0,0,0,0.45)'; rr(bx, by, bw, bh, bh / 2); ctx.fill();
+      const f = clamp(t.disp / 100, 0, 1);
+      if (f > 0.01) { ctx.fillStyle = t.hp < 30 ? '#ff4d5e' : c.bar; rr(bx, by, Math.max(bh, bw * f), bh, bh / 2); ctx.fill(); }
+      ctx.fillStyle = '#fff'; ctx.font = font(7.5 * u, 800); ctx.fillText(Math.ceil(t.hp) + ' HP', bx + bw - 3 * u, by + bh / 2 + 0.5);
+      ctx.globalAlpha = 1;
+    }
+  }
+  const pw = 190 * u, ph = 42 * u;
+  for (let i = 0; i < (n > 2 ? 0 : 2); i++) {
+    const t = tanks[i], c = COLORS[t.slot], x = i ? W - m - pw : m, y = m;
     const act = (state === 'aim' || state === 'fly') && turn === i;
     ctx.fillStyle = 'rgba(20,10,36,0.62)'; rr(x, y, pw, ph, 9 * u); ctx.fill();
     ctx.strokeStyle = act ? c.light : 'rgba(255,255,255,0.12)'; ctx.lineWidth = act ? 2 : 1; ctx.stroke();
@@ -925,6 +1161,10 @@ function render() {
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
   ctx.save();
   if (shake > 0.2) ctx.translate(rand(-1, 1) * shake, rand(-1, 1) * shake);
+  if (killcam) { // ease in, hold, ease out
+    const u = killcam.t, e = u < 0.3 ? u / 0.3 : u > 1.4 ? Math.max(0, 1 - (u - 1.4) / 0.5) : 1, z = 1 + 0.4 * e * e * (3 - 2 * e);
+    ctx.translate(killcam.x, killcam.y); ctx.scale(z, z); ctx.translate(-killcam.x, -killcam.y);
+  }
   ctx.drawImage(bgC, -10, -10, W + 20, H + 20);
   for (const c of clouds) {
     ctx.fillStyle = scene.cloud;
@@ -932,8 +1172,21 @@ function render() {
   }
   ctx.drawImage(terrC, 0, 0);
   drawAmbient(); drawWeather();
+  if (bolt) {
+    ctx.strokeStyle = `rgba(235,245,255,${1 - bolt.t / 0.35})`; ctx.lineWidth = 3; ctx.shadowColor = '#bfe0ff'; ctx.shadowBlur = 14;
+    ctx.beginPath(); bolt.pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); ctx.shadowBlur = 0;
+  }
   if (state === 'aim' && !isCPU(turn)) drawGhost(tanks[turn]);
   tanks.forEach(t => drawTank(t, (state === 'aim') && t.id === turn));
+  for (const t of tanks) { // earth piled on a tank covers it (open air around a hull draws nothing)
+    const x0 = clamp((t.x - 30) | 0, 0, W - 1), y0 = clamp((t.y - 46) | 0, 0, H - 1), w = Math.min(60, W - x0), h = Math.min(52, H - y0);
+    if (w > 0 && h > 0) ctx.drawImage(terrC, x0, y0, w, h, x0, y0, w, h);
+  }
+  for (const t of tanks) if (t.shield > 0 && !t.dead) { // shield bubble
+    const a = 0.25 + 0.35 * t.shield / SHIELD_HP, cy = baseY(t) - 14 * TS;
+    ctx.strokeStyle = `rgba(150,230,255,${a + 0.1 * Math.sin(time * 4)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(t.x, cy, 30, 0, TAU); ctx.stroke();
+    ctx.fillStyle = `rgba(150,230,255,${a * 0.18})`; ctx.fill();
+  }
   // aim hint
   if (state === 'aim') {
     const t = tanks[turn], m = muzzle(t, t.angle), sp = t.power / 100 * MAXV;
@@ -990,8 +1243,9 @@ function render() {
     ctx.fillStyle = f.col; ctx.fillText(f.text, f.x, f.y);
   }
   ctx.globalAlpha = 1;
+  if (skyFlash > 0) { ctx.fillStyle = `rgba(225,235,255,${skyFlash * 0.35})`; ctx.fillRect(-20, -20, W + 40, H + 40); }
   ctx.restore();
-  const hudH = 42 * ui + 14;
+  const hudH = hudHeight();
   if (state !== 'menu') {
     if (oy / sc > hudH) { ctx.restore(); ctx.save(); ctx.translate(0, -hudH); drawHUD(); ctx.restore(); ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip(); }
     else drawHUD();
@@ -1010,6 +1264,7 @@ function render() {
     drawMenu(up);
   }
   if (state === 'over') drawOver();
+  if (state === 'shop') drawShop();
   ctx.restore();
 }
 function elev(a) { return a <= 90 ? a : 180 - a; }
@@ -1023,59 +1278,89 @@ function title(text, y, size) {
   ctx.fillStyle = g; ctx.fillText(text, W / 2, y);
 }
 function drawMenu(up) {
-  const k = Math.min(ui, 1.45);
+  let k = Math.min(ui, 1.45);
+  const tsOf = k => 104 * Math.min(k, 1.2), need = k => 16 + tsOf(k) + 262 * k;
+  while (k > 0.7 && need(k) > H - 6 + up) k -= 0.05; // shrink to fit short screens
   ctx.fillStyle = 'rgba(16,8,30,0.5)'; ctx.fillRect(0, -up, W, H + up);
-  const ts = 118 * Math.min(k, 1.2);
-  title('CRATER', 100, ts);
-  const tag = sceneSel === 'random' ? 'a different battlefield every match' : scene.tag;
+  const ts = tsOf(k), ty = 16 + ts * 0.5;
+  title('CRATER', ty, ts);
+  const tag = sceneSel === 'random' ? 'a different battlefield every match' : scene.tag, tgy = ty + ts * 0.5 + 14 * k;
   ctx.fillStyle = '#f3d9ff'; fitFont(tag, W * 0.8, 22 * k, 600);
-  ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(25,10,40,0.6)'; ctx.strokeText(tag, W / 2, 100 + ts * 0.5 + 18 * k);
-  ctx.fillText(tag, W / 2, 100 + ts * 0.5 + 18 * k);
-  const bw = 260 * k, bh = 72 * k, gap = 30, by = 100 + ts * 0.5 + 48 * k;
-  button(W / 2 - gap / 2 - bw, by, bw, bh, '2 Players', () => startMatch('2p'), ['#4fd6b6', '#1f8a78']);
-  button(W / 2 + gap / 2, by, bw, bh, 'vs CPU', () => startMatch('cpu'), ['#ff9a6a', '#d84a40']);
-  const cw2 = 120 * k, chh = 40 * k, cy2 = by + bh + 18 * k, cx0 = W / 2 + gap / 2 + bw / 2 - (cw2 * 3 + 12) / 2;
-  ['easy', 'normal', 'hard'].forEach((d, i) => button(cx0 + i * (cw2 + 6), cy2, cw2, chh, DIFF[d].label, () => { diff = d; try { localStorage.setItem('crater_diff', d); } catch (e) {} },
+  ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(25,10,40,0.6)'; ctx.strokeText(tag, W / 2, tgy); ctx.fillText(tag, W / 2, tgy);
+  const bw = 260 * k, gap = 30, TW = bw * 2 + gap, L0 = W / 2 - TW / 2;
+  // who plays: tap a slot to switch it between Human, CPU and Off
+  const y1 = tgy + 20 * k, sh = 46 * k, cw4 = (TW - 18) / 4;
+  slots.forEach((kind, i) => {
+    const c = COLORS[i], lab = 'P' + (i + 1) + ' ' + (kind === 'human' ? 'Human' : kind === 'cpu' ? 'CPU' : 'Off');
+    button(L0 + i * (cw4 + 6), y1, cw4, sh, lab, () => setSlot(i), kind === 'off' ? ['#4a3d62', '#2e2442'] : kind === 'cpu' ? [c.dark, '#2a1d45'] : [c.body, c.dark]);
+  });
+  const y2 = y1 + sh + 12 * k, ph2 = 64 * k, act = activeSlots(), hum = act.filter(o => o.k === 'human').length;
+  const sub = act.length + ' tanks · ' + (hum === 0 ? 'CPUs only' : hum === act.length ? 'hot-seat' : hum + ' human' + (hum > 1 ? 's' : ''));
+  button(W / 2 - 170 * k, y2, 340 * k, ph2, 'Play  ·  ' + sub, () => startMatch(), ['#ff9a6a', '#d84a40']);
+  const chh = 40 * k, y3 = y2 + ph2 + 16 * k, cw2 = (bw - 12) / 3, cx0 = W / 2 + gap / 2;
+  ['easy', 'normal', 'hard'].forEach((d, i) => button(cx0 + i * (cw2 + 6), y3, cw2, chh, 'CPU ' + DIFF[d].label, () => { diff = d; try { localStorage.setItem('crater_diff', d); } catch (e) {} },
     d === diff ? ['#ffd27a', '#e08a3c'] : ['#5a4580', '#3a2a5c']));
-  // scenery picker under '2 Players' (it applies to both modes)
-  const sx0 = W / 2 - gap / 2 - bw, aw = chh * 1.15, pal = ['#5a4580', '#3a2a5c'];
-  button(sx0, cy2, aw, chh, '◀', () => cycleScene(-1), pal);
-  button(sx0 + bw - aw, cy2, aw, chh, '▶', () => cycleScene(1), pal);
+  const sx0 = L0, aw = chh * 1.15, pal = ['#5a4580', '#3a2a5c'];
+  button(sx0, y3, aw, chh, '◀', () => cycleScene(-1), pal);
+  button(sx0 + bw - aw, y3, aw, chh, '▶', () => cycleScene(1), pal);
   const label = sceneSel === 'random' ? 'Random · ' + scene.label : SCENES[sceneSel].label;
-  button(sx0 + aw + 6, cy2, bw - aw * 2 - 12, chh, label, () => cycleScene(1), ['#6fb0e0', '#3a6aa0']);
-  // weather picker, with what it does
-  const wy2 = cy2 + chh + 10 * k, wlab = scene.noWind ? 'No air (Moon)' : weatherSel === 'random' ? 'Weather: Random' : 'Weather: ' + WEATHERS[weatherSel].label;
+  button(sx0 + aw + 6, y3, bw - aw * 2 - 12, chh, label, () => cycleScene(1), ['#6fb0e0', '#3a6aa0']);
+  const wy2 = y3 + chh + 10 * k, wlab = scene.noWind ? 'No air (Moon)' : weatherSel === 'random' ? 'Weather: Random' : 'Weather: ' + WEATHERS[weatherSel].label;
   button(sx0, wy2, aw, chh, '◀', () => cycleWeather(-1), pal);
   button(sx0 + bw - aw, wy2, aw, chh, '▶', () => cycleWeather(1), pal);
   button(sx0 + aw + 6, wy2, bw - aw * 2 - 12, chh, wlab, () => cycleWeather(1), ['#e0a85a', '#a8642c']);
   const wd = scene.noWind ? WEATHERS.none.desc : weatherSel === 'random' ? 'Fits the scenery: ' + WEATHERS[weather].label.toLowerCase() + ' now' : WEATHERS[weatherSel].desc;
-  ctx.fillStyle = '#ffe9c4'; ctx.textAlign = 'left'; fitFont(wd, bw + 10, 15 * k, 600); ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(20,10,36,0.8)'; ctx.strokeText(wd, W / 2 + gap / 2 + 4, wy2 + chh / 2 + 1); ctx.fillText(wd, W / 2 + gap / 2 + 4, wy2 + chh / 2 + 1);
-  ctx.fillStyle = '#efe2ff'; ctx.textAlign = 'center';
-  const l1 = 'Keys: ←→ angle · ↑↓ power · Space fire · Tab/1-3 weapon · S scenery · W weather';
+  const outline = (t, x, y) => { ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(20,10,36,0.8)'; ctx.strokeText(t, x, y); ctx.fillText(t, x, y); };
+  ctx.fillStyle = '#ffe9c4'; ctx.textAlign = 'left'; fitFont(wd, bw + 10, 15 * k, 600); outline(wd, cx0 + 4, wy2 + chh / 2 + 1);
+  ctx.textAlign = 'center';
+  const l1 = 'Keys: ←→ angle · ↑↓ power · Space fire · Tab/1-5 weapon · A/D drive · S scenery · W weather';
   const l2 = 'Touch: drag from your tank to aim, release to fire. Your last shot stays marked.';
   const portrait = ch > cw * 1.1, l3 = 'Tip: turn your phone sideways for a bigger battlefield';
   const lines = portrait ? [[l2, '#efe2ff'], [l3, '#ffd27a']] : [[l1, '#efe2ff'], [l2, '#efe2ff']];
-  lines.forEach(([t, c], i) => { const y = wy2 + chh + (30 + 26 * i) * k; if (y > H - 8 + up) return; ctx.fillStyle = c; fitFont(t, W * 0.9, 17 * k, 600); ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(20,10,36,0.8)'; ctx.strokeText(t, W / 2, y); ctx.fillText(t, W / 2, y); });
+  lines.forEach(([t, c], i) => { const y = wy2 + chh + (30 + 26 * i) * k; if (y > H - 8 + up) return; ctx.fillStyle = c; fitFont(t, W * 0.92, 17 * k, 600); outline(t, W / 2, y); });
+}
+function drawShop() {
+  const k = Math.min(ui, 1.45), i = shopper, t = tanks[i], c = COLORS[t.slot], nm = names()[i], b = bags[i];
+  ctx.fillStyle = 'rgba(16,8,30,0.78)'; ctx.fillRect(0, 0, W, H);
+  title('Shop', 58 * k, 64 * k);
+  ctx.textAlign = 'center'; ctx.fillStyle = c.light; fitFont(nm + ' — $' + cash[i] + ' to spend', W * 0.8, 24 * k, 800); ctx.fillText(nm + ' — $' + cash[i] + ' to spend', W / 2, 58 * k + 50 * k);
+  const cols = 3, gw = 250 * k, gh = 62 * k, gx = 12, x0 = W / 2 - (cols * gw + (cols - 1) * gx) / 2, y0 = 58 * k + 78 * k;
+  SHOP.forEach((it, n) => {
+    const x = x0 + (n % cols) * (gw + gx), y = y0 + Math.floor(n / cols) * (gh + 12 * k);
+    const ok = cash[i] >= it.price && !(it.once && it.once(b));
+    button(x, y, gw, gh, (n + 1) + '  ' + it.name + '   $' + it.price, () => { if (buy(i, n)) sfx.tick(); }, ok ? ['#5e8fd0', '#34588a'] : ['#4a4058', '#2e2840']);
+    const have = n < 4 ? b.ammo[n + 1] : n === 4 ? b.fuel : b.shield;
+    if (have) { ctx.fillStyle = '#ffd27a'; ctx.font = font(13 * k, 800); ctx.textAlign = 'right'; ctx.fillText('+' + have, x + gw - 8, y + 12 * k); ctx.textAlign = 'center'; }
+  });
+  const yb = y0 + 2 * (gh + 12 * k) + 10 * k;
+  ctx.fillStyle = '#c8b6ea'; ctx.font = font(15 * k, 600);
+  const note = 'Bought items are added to your next round only. Shield absorbs ' + SHIELD_HP + ' damage.';
+  fitFont(note, W * 0.85, 15 * k, 600); ctx.fillText(note, W / 2, yb);
+  const more = tanks.slice(i + 1).some(o => !o.cpu);
+  button(W / 2 - 150 * k, Math.min(yb + 18 * k, H - 70 * k), 300 * k, 60 * k, more ? 'Done · next player' : 'Start round', () => nextShopper(i + 1), ['#ff9a6a', '#d84a40']);
 }
 function drawOver() {
   const a = clamp(overT * 2, 0, 1), k = Math.min(ui, 1.45);
   ctx.globalAlpha = a;
   ctx.fillStyle = 'rgba(16,8,30,0.55)'; ctx.fillRect(0, 0, W, H);
-  const nm = names(), txt = winner ? (mode === 'cpu' ? (winner.id === 0 ? 'You win!' : 'CPU wins!') : nm[winner.id] + ' wins!') : 'Mutual destruction!';
-  title(txt, 170, 80 * Math.min(k, 1.3));
+  const nm = names(), n = tanks.length, wn = winner ? nm[winner.id] : '';
+  const txt = !winner ? 'Mutual destruction!' : wn === 'You' ? 'You win!' : wn + ' wins!';
+  const ty = n > 2 ? 120 : 170;
+  title(txt, ty, 80 * Math.min(k, 1.3));
   ctx.fillStyle = '#f3d9ff'; ctx.textAlign = 'center';
-  const sline = `${nm[0]} ${score[0]}  –  ${score[1]} ${nm[1]}`;
-  fitFont(sline, W * 0.8, 24 * k, 700); ctx.fillText(sline, W / 2, 244);
+  const sline = n > 2 ? tanks.map((t, i) => nm[i] + ' ' + score[i]).join('   ·   ') : `${nm[0]} ${score[0]}  –  ${score[1]} ${nm[1]}`;
+  let y = ty + 74;
+  fitFont(sline, W * 0.86, 24 * k, 700); ctx.fillText(sline, W / 2, y); y += 32;
   ctx.fillStyle = '#c8b6ea';
-  for (let i = 0; i < 2; i++) {
-    const s2 = tanks[i].st, ln = `${nm[i]}: ${s2.hits}/${s2.shots} hits · ${s2.dmg} damage · best ${s2.best}`;
-    fitFont(ln, W * 0.8, 17 * k, 600); ctx.fillText(ln, W / 2, 276 + i * 22 * k);
+  for (let i = 0; i < n; i++) {
+    const s2 = tanks[i].st, ln = `${nm[i]}: ${s2.hits}/${s2.shots} hits · ${s2.dmg} damage${s2.kills ? ' · ' + s2.kills + ' kill' + (s2.kills > 1 ? 's' : '') : ''} · +$${earned[i]} ($${cash[i]})`;
+    fitFont(ln, W * 0.8, 17 * k, 600); ctx.fillText(ln, W / 2, y); y += 22 * k;
   }
-  { const ln = (mode === 'cpu' ? 'CPU: ' + DIFF[diff].label + ' · ' : '') + scene.label + (sceneSel === 'random' ? ' (random)' : '') + (weather !== 'none' ? ' · ' + WX.label : '');
-    ctx.fillStyle = '#9d8cc0'; fitFont(ln, W * 0.6, 14 * k, 600); ctx.fillText(ln, W / 2, 276 + 44 * k + 2); }
-  const bw = 230 * k, bh = 64 * k, gap = 30, by = 300 + 58 * k;
-  button(W / 2 - gap / 2 - bw, by, bw, bh, 'Rematch', () => startMatch(), ['#ff9a6a', '#d84a40']);
-  button(W / 2 + gap / 2, by, bw, bh, 'Menu', () => { state = 'menu'; score = [0, 0]; }, ['#7b62b0', '#45306e']);
+  { const ln = (tanks.some(t => t.cpu) ? 'CPU: ' + DIFF[diff].label + ' · ' : '') + scene.label + (sceneSel === 'random' ? ' (random)' : '') + (weather !== 'none' ? ' · ' + WX.label : '');
+    ctx.fillStyle = '#9d8cc0'; fitFont(ln, W * 0.6, 14 * k, 600); ctx.fillText(ln, W / 2, y + 2); }
+  const bw = 230 * k, bh = 64 * k, gap = 30, by = Math.min(y + 24 * k, H - bh - 12);
+  button(W / 2 - gap / 2 - bw, by, bw, bh, tanks.some(t => !t.cpu) ? 'Shop & next round' : 'Next round', nextRound, ['#ff9a6a', '#d84a40']);
+  button(W / 2 + gap / 2, by, bw, bh, 'Menu', toMenu, ['#7b62b0', '#45306e']);
   ctx.globalAlpha = 1;
 }
 
@@ -1140,6 +1425,11 @@ holdBtn('aL', () => adjust(1, 0));
 holdBtn('aR', () => adjust(-1, 0));
 holdBtn('pD', () => adjust(0, -1));
 holdBtn('pU', () => adjust(0, 1));
+for (const [id, d] of [['mL', -1], ['mR', 1]]) {
+  const el = $(id);
+  el.addEventListener('pointerdown', e => { e.preventDefault(); ensureAudio(); btnDrive = d; });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => el.addEventListener(ev, () => { if (btnDrive === d) btnDrive = 0; }));
+}
 $('wpn').addEventListener('pointerdown', e => { e.preventDefault(); ensureAudio(); cycleWeapon(); });
 $('fire').addEventListener('pointerdown', e => { e.preventDefault(); ensureAudio(); if (humanAim()) fire(); });
 $('mute').addEventListener('pointerdown', e => { e.preventDefault(); setMuted(!muted); });
@@ -1153,33 +1443,39 @@ window.addEventListener('keydown', e => {
   if (e.repeat) return;
   if (k === 'm' || k === 'M') { setMuted(!muted); return; }
   if (state === 'menu') {
-    if (k === '1') startMatch('2p'); else if (k === '2' || k === 'Enter' || k === ' ') startMatch('cpu');
+    if (k === '1') startMatch(['human', 'human', 'off', 'off']); else if (k === '2') startMatch(['human', 'cpu', 'off', 'off']);
+    else if (k === 'Enter' || k === ' ') startMatch();
     else if (k === 's' || k === 'S' || k === 'ArrowRight') cycleScene(1); else if (k === 'ArrowLeft') cycleScene(-1);
     else if (k === 'w' || k === 'W') cycleWeather(1);
     return;
   }
-  if (state === 'over') { if (k === 'Enter' || k === ' ') startMatch(); else if (k === 'Escape') { state = 'menu'; score = [0, 0]; } return; }
-  if (k === 'Escape') { state = 'menu'; score = [0, 0]; return; }
-  if (k.startsWith('Arrow')) keys[k] = 0;
+  if (state === 'over') { if ((k === 'Enter' || k === ' ') && overT > 0.6) nextRound(); else if (k === 'Escape') toMenu(); return; }
+  if (state === 'shop') {
+    if (k === 'Enter' || k === ' ') nextShopper(shopper + 1); else if (k >= '1' && k <= '6' && k.length === 1) { if (buy(shopper, +k - 1)) sfx.tick(); } else if (k === 'Escape') toMenu();
+    return;
+  }
+  if (k === 'Escape') { toMenu(); return; }
+  if (k.startsWith('Arrow') || 'aAdD'.includes(k)) keys[k] = 0;
   if (k === 'ArrowLeft') adjust(1, 0); else if (k === 'ArrowRight') adjust(-1, 0);
   else if (k === 'ArrowUp') adjust(0, 1); else if (k === 'ArrowDown') adjust(0, -1);
   else if (k === ' ' || k === 'Enter') { if (humanAim()) fire(); }
   else if (k === 'Tab') cycleWeapon();
-  else if (k === '1' || k === '2' || k === '3') cycleWeapon(+k - 1);
+  else if (k >= '1' && k <= '5' && k.length === 1) cycleWeapon(+k - 1);
 });
 window.addEventListener('keyup', e => { delete keys[e.key]; });
-window.addEventListener('blur', () => { for (const k in keys) delete keys[k]; });
+window.addEventListener('blur', () => { for (const k in keys) delete keys[k]; btnDrive = 0; });
 
 // ---------- control bar sync ----------
 let lastBar = '';
 function syncBar() {
   const t = tanks[turn], on = humanAim();
   const w = WEAPONS[t.weapon], am = t.ammo[t.weapon];
-  const s = `${on}|${Math.round(t.angle)}|${Math.round(t.power)}|${t.weapon}|${am}`;
+  const s = `${on}|${Math.round(t.angle)}|${Math.round(t.power)}|${t.weapon}|${am}|${Math.ceil(t.fuel)}`;
   if (s === lastBar) return; lastBar = s;
   bar.classList.toggle('off', !on);
   $('aV').textContent = Math.round(elev(t.angle)) + '°' + (t.angle > 90.5 ? '◂' : t.angle < 89.5 ? '▸' : '');
   $('pV').textContent = Math.round(t.power);
+  $('fV').textContent = Math.ceil(t.fuel);
   $('wpn').textContent = `${w.name} ${am === Infinity ? '∞' : '×' + am}`;
 }
 
@@ -1190,7 +1486,8 @@ layout();
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(1 / 30, Math.max(0, (now - last) / 1000)); last = now;
-  update(dt); render(); syncBar();
+  if (killcam) { killcam.t += dt; if (killcam.t > 1.9) killcam = null; }
+  update(killcam && killcam.t < 1.3 ? dt * 0.3 : dt); render(); syncBar(); wxAudio();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
