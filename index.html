@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nine-game arcade</title>
+<meta name="claude:search" content="A small browser arcade of nine original games behind one launcher: a gravity-flipping space probe, a one-spark firefly chain reaction, a word ladder race with a daily puzzle, a dark lantern maze, a hex-grid mazing tower defense, a medieval trading sim, a roguelike deckbuilder, artillery with destructible terrain against a friend or the CPU, and a falling-sand sandbox with lava. Your best scores show beside each game. Styled like a neon arcade hall at night.">
+<style>
+:root{color-scheme:dark;--bg:#100d1f;--panel:#1a1631;--line:#2d2752;--ink:#f1eeff;--dim:#a39dc7;--font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--font);overflow:hidden;display:grid;grid-template-columns:300px minmax(0,1fr);grid-template-rows:100%;transition:grid-template-columns .2s}
+button{font:inherit;color:inherit;cursor:pointer}
+aside{display:flex;flex-direction:column;border-right:1px solid var(--line);background:linear-gradient(180deg,#171230,#100d1f);overflow:auto}
+header{display:flex;align-items:flex-start;gap:8px;padding:18px 14px 8px 18px}
+header .t{flex:1}
+h1{font-size:28px;line-height:1.05;margin:0 0 6px;font-weight:800;letter-spacing:-.01em}
+h1 a{color:inherit;text-decoration:none}
+header p{margin:0;color:var(--dim);font-size:14px}
+.mini-btn{flex:none;width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:#ffffff0d;color:var(--dim);font-size:16px;display:grid;place-items:center;padding:0}
+.mini-btn:hover{color:var(--ink);background:#ffffff1a}
+nav{display:grid;gap:6px;padding:8px 10px 16px}
+nav a{display:grid;grid-template-columns:52px minmax(0,1fr);gap:12px;align-items:center;padding:8px;border-radius:12px;color:inherit;text-decoration:none;border:1px solid transparent;min-height:68px}
+nav a:hover{background:#ffffff0d}
+nav a:focus-visible,.card:focus-visible{outline:2px solid var(--c);outline-offset:2px}
+nav a[aria-current]{background:color-mix(in srgb,var(--c) 18%,transparent);border-color:color-mix(in srgb,var(--c) 60%,transparent)}
+.art{width:52px;height:52px;border-radius:12px;display:grid;place-items:center;background:radial-gradient(circle at 30% 25%,var(--c),color-mix(in srgb,var(--c) 30%,#000) 75%);box-shadow:0 0 18px color-mix(in srgb,var(--c) 40%,transparent)}
+.art svg{width:30px;height:30px}
+nav b{display:block;font-weight:800;font-size:16px;line-height:1.2}
+nav small{display:block;color:var(--dim);font-size:13px;line-height:1.35}
+.rec{display:block;margin-top:3px;font-size:12px;color:var(--c);font-weight:600;letter-spacing:.01em}
+.foot{margin-top:auto;padding:10px 18px 16px;font-size:12px;color:var(--dim);opacity:.8}
+
+/* collapsed sidebar: icons only */
+body.mini{grid-template-columns:76px minmax(0,1fr)}
+body.mini header{flex-direction:column;align-items:center;padding:12px 8px 4px}
+body.mini header .t,body.mini .foot,body.mini nav a > span:last-child{display:none}
+body.mini nav{padding:6px 8px}
+body.mini nav a{grid-template-columns:52px;justify-content:center;padding:4px;min-height:0}
+body.mini .mini-btn{transform:scaleX(-1)}
+body:not(.playing) .mini-btn{display:none}
+
+main{position:relative;display:flex;flex-direction:column;height:100%;overflow:hidden}
+.bar{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid var(--line);background:var(--panel);min-height:48px}
+.bar button{font-weight:600;background:#ffffff12;border:1px solid var(--line);border-radius:10px;min-height:38px;padding:0 12px;font-size:14px;white-space:nowrap}
+.bar button:hover{background:#ffffff22}
+.bar .name{flex:1;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:8px}
+.bar .dot{width:10px;height:10px;border-radius:50%;background:var(--c);box-shadow:0 0 10px var(--c);flex:none}
+.bar .grec{font-weight:500;font-size:13px;color:var(--dim);overflow:hidden;text-overflow:ellipsis}
+#back{display:none}
+iframe{flex:1;width:100%;border:0;background:#000;display:block}
+
+/* home */
+.home{flex:1;overflow:auto;padding:36px clamp(16px,4vw,48px) 40px;background:radial-gradient(90% 60% at 50% 0%,#241b4a,transparent 70%)}
+.home h2{margin:0;font-size:clamp(26px,3.2vw,40px);line-height:1.05;font-weight:800;letter-spacing:-.01em}
+.home .lead{margin:8px 0 18px;color:var(--dim);max-width:60ch}
+.cont{display:inline-flex;align-items:center;gap:10px;border:0;border-radius:14px;padding:10px 18px 10px 10px;margin:0 0 22px;font-weight:700;background:color-mix(in srgb,var(--c) 22%,#1a1631);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 60%,transparent),0 0 24px color-mix(in srgb,var(--c) 25%,transparent)}
+.cont .art{width:40px;height:40px;border-radius:10px}.cont .art svg{width:24px;height:24px}
+.cont small{display:block;font-weight:500;color:var(--dim);font-size:12px;text-align:left}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;max-width:900px}
+.card{position:relative;display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:16px;text-decoration:none;color:inherit;border:1px solid var(--line);
+  background:linear-gradient(160deg,color-mix(in srgb,var(--c) 16%,#1a1631),#14112a 70%);transition:transform .15s,border-color .15s,box-shadow .15s}
+.card:hover{transform:translateY(-3px);border-color:color-mix(in srgb,var(--c) 70%,transparent);box-shadow:0 10px 30px color-mix(in srgb,var(--c) 22%,transparent)}
+.card .top{display:flex;align-items:center;gap:12px}
+.card b{font-size:18px;font-weight:800;line-height:1.15}
+.card .tag{display:block;font-size:12px;color:var(--dim)}
+.card p{margin:0;color:#d6d1f2;font-size:14px;line-height:1.4}
+.card .rec{margin-top:auto}
+.key{position:absolute;top:10px;right:12px;font-size:11px;color:var(--dim);opacity:.6;font-variant-numeric:tabular-nums}
+
+@media(min-width:761px){
+ body:not(.playing){grid-template-columns:minmax(0,1fr)}
+ body:not(.playing) aside{display:none}
+}
+.home .kick{margin:0 0 6px;font-size:13px;letter-spacing:.22em;text-transform:uppercase;color:#ff7ad9;text-shadow:0 0 12px rgba(255,122,217,.6)}
+@media(max-height:500px){
+ .bar{min-height:40px;padding:3px 8px}
+ .bar button{min-height:34px;padding:0 10px}
+ .home{padding-top:20px}
+}
+@media(max-width:760px){
+ body,body.mini{grid-template-columns:100%;overflow:auto}
+ body.playing aside{display:none}
+ body:not(.playing) main{display:none}
+ aside{border:0;overflow:visible}
+ .mini-btn{display:none!important}
+ body.mini header .t,body.mini .foot,body.mini nav a > span:last-child{display:block}
+ body.mini header{flex-direction:row;padding:18px 14px 8px 18px}
+ body.mini nav a{grid-template-columns:52px minmax(0,1fr);justify-content:stretch;padding:8px;min-height:68px}
+ nav{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+ #back{display:block}
+ .bar .grec,#fs{display:none}
+ main{height:100dvh}
+ .home{display:none}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<aside>
+ <header>
+  <div class="t"><h1><a href="#">Nine-game arcade</a></h1><p>Nine small original games. Pick one; your records show here.</p></div>
+  <button class="mini-btn" id="mini" type="button" title="Collapse the list" aria-label="Collapse the game list">&#10094;</button>
+ </header>
+ <nav id="list" aria-label="Games"></nav>
+ <div class="foot">Progress is saved in this browser only.</div>
+</aside>
+<main>
+ <div class="bar" id="bar" hidden>
+  <button id="back" type="button">&#8592; Games</button>
+  <span class="name"><span class="dot" id="dot"></span><span id="now"></span><span class="grec" id="grec"></span></span>
+  <button id="restart" type="button" title="Restart this game">&#8635; Restart</button>
+  <button id="fs" type="button" title="Full screen" hidden>&#x26F6; Full screen</button>
+ </div>
+ <section class="home" id="home">
+  <p class="kick">Insert coin</p>
+  <h2>Nine-game arcade</h2>
+  <p class="lead">Nine small original games, a few minutes a go. Pick a cabinet &mdash; or press its number. Your records are saved in this browser.</p>
+  <button class="cont" id="cont" type="button" hidden></button>
+  <div class="grid" id="grid"></div>
+ </section>
+ <iframe id="stage" title="Game" hidden allow="fullscreen"></iframe>
+</main>
+<script>
+{
+const G=[
+ {id:'gravity-well',n:'Gravity Well',d:'Flip gravity to slingshot a probe past planets and moons.',t:'Arcade · one button',c:'#5aa9ff',i:'<circle cx="15" cy="15" r="7" fill="#fff"/><ellipse cx="15" cy="15" rx="13" ry="5" fill="none" stroke="#fff" stroke-width="2"/>'},
+ {id:'chain-reaction',n:'Chain Reaction',d:'One spark a night. Wake the firefly swarm in a single cascade.',t:'Puzzle · 12 nights + endless',c:'#2ee6c5',i:'<circle cx="15" cy="15" r="5" fill="#fff"/><g stroke="#fff" stroke-width="2.5" stroke-linecap="round"><path d="M15 3v5M15 22v5M3 15h5M22 15h5M6 6l3.5 3.5M20.5 20.5 24 24M24 6l-3.5 3.5M9.5 20.5 6 24"/></g>'},
+ {id:'word-ladder',n:'Word Ladder Sprint',d:'COLD to WARM, one letter at a time, against the clock.',t:'Words · sprint + daily',c:'#f2c14e',i:'<g stroke="#fff" stroke-width="2.5" fill="none"><path d="M9 3v24M21 3v24M9 8h12M9 15h12M9 22h12"/></g>'},
+ {id:'lantern',n:'Lantern',d:'A dark maze. Shadows freeze in your light; keep the oil burning.',t:'Maze · survival',c:'#ff9a3c',i:'<path d="M11 6h8l2 4v11l-2 4h-8l-2-4V10z" fill="none" stroke="#fff" stroke-width="2"/><path d="M15 12c3 3 2 7 0 8-2-1-3-5 0-8z" fill="#fff"/>'},
+ {id:'hex-defense',n:'Hex Defense',d:'Build the maze the enemies must walk. Survive 20 waves.',t:'Strategy · tower defense',c:'#8bd450',i:'<path d="M15 3l10 6v12l-10 6-10-6V9z" fill="none" stroke="#fff" stroke-width="2.5"/><circle cx="15" cy="15" r="3.5" fill="#fff"/>'},
+ {id:'merchants-ledger',n:"Merchant's Ledger",d:'Six towns, seven goods, sixty days. Buy low, haul, get rich.',t:'Trading · turn-based',c:'#e0b04a',i:'<circle cx="15" cy="15" r="10" fill="none" stroke="#fff" stroke-width="2.5"/><path d="M15 9v12M12 12h5a2 2 0 010 4h-4a2 2 0 000 4h5" fill="none" stroke="#fff" stroke-width="2"/>'},
+ {id:'deckbuilder',n:'Ember Hollow',d:'Ten depths, one deck. Draft, temper and fight your way down.',t:'Cards · roguelike',c:'#ff5a5f',i:'<rect x="6" y="5" width="13" height="19" rx="2" fill="none" stroke="#fff" stroke-width="2" transform="rotate(-10 12 14)"/><rect x="11" y="6" width="13" height="19" rx="2" fill="#fff" transform="rotate(8 17 15)"/>'},
+ {id:'artillery',n:'Crater',d:'Artillery on ground that blows apart. Mind the wind.',t:'2 players · or vs CPU',c:'#c58cff',i:'<path d="M3 24c5-6 9-2 12-5s7-4 12 0v4H3z" fill="#fff"/><path d="M8 19l8-9" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>'},
+ {id:'sand',n:'Sandglass',d:'Pour sand, water, oil, fire and lava and watch them react.',t:'Toy · falling sand',c:'#ffd27a',i:'<path d="M8 4h14M8 26h14M10 4c0 7 10 7 10 11s-10 4-10 11h10c0-7-10-7-10-11s10-4 10-11" fill="none" stroke="#fff" stroke-width="2"/>'}
+];
+const $=id=>document.getElementById(id);
+const list=$('list'),grid=$('grid'),stage=$('stage'),home=$('home'),bar=$('bar'),now=$('now');
+
+// ---- records: read what each game already saves in this browser ----
+const ls=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const json=(k,d)=>{try{const v=ls(k);return v==null?d:JSON.parse(v)}catch(e){return d}};
+const num=k=>+(ls(k)||0)||0;
+const fmtN=n=>Math.round(n).toLocaleString('en-US');
+function todayKey(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+const REC={
+ 'gravity-well':()=>{const b=num('gravityWell.best');return b?'Best '+fmtN(b):''},
+ 'chain-reaction':()=>{const st=json('cr_stars',[]),lv=num('cr_maxlvl'),s=Array.isArray(st)?st.reduce((a,b)=>a+(b|0),0):0;
+   return lv||s?`★ ${s}/36 · reached night ${lv+1}`:''},
+ 'word-ladder':()=>{const b=json('wls:best',0),dd=json('wls:daily:'+todayKey(),null),sk=json('wls:streak',null),p=[];
+   if(b)p.push('Best sprint '+b);
+   if(dd)p.push(dd.gaveUp?'Daily revealed':'Daily done ✓');else p.push('Today’s daily is waiting');
+   if(sk&&sk.n>1)p.push('streak '+sk.n);return p.join(' · ')},
+ 'lantern':()=>{const b=num('lantern_best');return b?'Best '+fmtN(b):''},
+ 'hex-defense':()=>{const w=num('hexDefenseBest');return w>=20?'Held all 20 waves ✓':w?`Best: wave ${w} of 20`:''},
+ 'merchants-ledger':()=>{const b=num('merchantsLedger.best.v1'),sv=json('merchantsLedger.save.v1',null),p=[];
+   if(sv&&sv.day)p.push(`Trip in progress · day ${sv.day}`);if(b)p.push('Best '+fmtN(b)+' gold');return p.join(' · ')},
+ 'deckbuilder':()=>{const b=num('emberHollow.best');return b>10?'Conquered the Hollow ✓':b?`Best: depth ${b} of 10`:''},
+ 'artillery':()=>{const d=ls('crater_diff');return d?'CPU: '+d:''},
+ 'sand':()=>''
+};
+const rec=g=>{try{return REC[g.id]()}catch(e){return ''}};
+const svg=g=>`<span class="art"><svg viewBox="0 0 30 30" aria-hidden="true">${g.i}</svg></span>`;
+function render(){
+ const cur=location.hash.slice(1);
+ list.innerHTML=G.map(g=>{const r=rec(g);return `<a href="#${g.id}" id="g-${g.id}" style="--c:${g.c}" title="${g.n}"${g.id===cur?' aria-current="true"':''}>${svg(g)}<span><b>${g.n}</b><small>${g.d}</small><span class="rec">${r||g.t}</span></span></a>`}).join('');
+ grid.innerHTML=G.map((g,k)=>{const r=rec(g);return `<a class="card" href="#${g.id}" style="--c:${g.c}"><span class="key">${k+1}</span><span class="top">${svg(g)}<span><b>${g.n}</b><span class="tag">${g.t}</span></span></span><p>${g.d}</p><span class="rec">${r||'New — not played yet'}</span></a>`}).join('');
+ const last=G.find(g=>g.id===ls('arcade.last'));
+ const c=$('cont');c.hidden=!last;
+ if(last){c.style.setProperty('--c',last.c);c.innerHTML=`${svg(last)}<span>Continue: ${last.n}<small>${rec(last)||last.t}</small></span>`;c.onclick=()=>{location.hash=last.id}}
+ const g=G.find(x=>x.id===cur);
+ if(g){$('grec').textContent=rec(g);}
+}
+
+// ---- routing ----
+let wantMini=json('arcade.mini',null);
+function autoMini(){return innerWidth<1180}
+function applyMini(playing){document.body.classList.toggle('mini',playing&&(wantMini==null?autoMini():wantMini))}
+function show(){
+ const id=location.hash.slice(1),g=G.find(x=>x.id===id);
+ if(!g){
+  stage.hidden=true;stage.removeAttribute('src');bar.hidden=true;home.hidden=false;
+  document.body.classList.remove('playing');applyMini(false);document.title='Nine-game arcade';render();return;
+ }
+ lsSet('arcade.last',g.id);
+ const src='games/'+id+'.html';
+ if(stage.getAttribute('src')!==src)stage.src=src;
+ stage.hidden=false;home.hidden=true;bar.hidden=false;
+ now.textContent=g.n;bar.style.setProperty('--c',g.c);
+ document.body.classList.add('playing');applyMini(true);
+ document.title=g.n+' · Arcade';
+ render();
+ setTimeout(()=>{try{stage.focus()}catch(e){}},60);
+}
+$('back').addEventListener('click',()=>{location.hash=''});
+$('restart').addEventListener('click',()=>{const s=stage.getAttribute('src');if(!s)return;stage.src='about:blank';setTimeout(()=>{stage.src=s;stage.focus()},30)});
+$('mini').addEventListener('click',()=>{const on=!document.body.classList.contains('mini');document.body.classList.toggle('mini',on);if(document.body.classList.contains('playing')){wantMini=on;lsSet('arcade.mini',JSON.stringify(on))}else if(on){wantMini=true;lsSet('arcade.mini','true')}});
+const fsOK=(()=>{try{return !!(document.fullscreenEnabled&&stage.requestFullscreen)}catch(e){return false}})();
+$('fs').hidden=!fsOK;
+$('fs').addEventListener('click',()=>{try{const p=stage.requestFullscreen();if(p&&p.catch)p.catch(()=>{$('fs').hidden=true})}catch(e){$('fs').hidden=true}});
+addEventListener('hashchange',show);
+// records update live: games write to storage from inside the frame, which fires 'storage' here
+addEventListener('storage',()=>render());
+stage.addEventListener('load',()=>render());
+// number keys open a game from the home screen
+addEventListener('keydown',e=>{if(document.body.classList.contains('playing')||e.ctrlKey||e.metaKey||e.altKey)return;const k=+e.key;if(k>=1&&k<=9){location.hash=G[k-1].id}});
+show();
+}
+</script>
+</body>
+</html>

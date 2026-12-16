@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Merchant's Ledger</title>
+<meta name="claude:search" content="Merchant's Ledger is a turn-based trading game in which you drive a merchant's cart between six towns over 60 days, buying goods cheap and hauling them to where they are in demand. Prices drift daily and react to your own trades, while storms, festivals, bandits and harvest gluts reshape the roads and markets, and your memory of distant prices grows stale. A clerk's notes suggest trades from what you remember, routes can span several roads, and the final audit charts your fortune. It is styled as an illuminated ledger and hand-inked parchment map on deep green cloth, with gold leaf and vermilion wax seals.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--cloth:#123227;--cloth2:#0b231b;--gold:#d8af52;--gold2:#8c6a22;--parch:#f3e6c4;--parch2:#e3cf9f;--ink:#2a1a0f;--ink2:#5a4330;--verm:#c3361d;--verm2:#8e2412;--lapis:#22517d;--moss:#3c6b35;--plum:#6d2d5b;
+--serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,"Times New Roman",serif}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font-family:var(--serif);color:var(--ink);min-height:100vh;overflow-x:hidden;
+background:radial-gradient(ellipse at 50% 0%,#1c4636 0%,transparent 70%),repeating-linear-gradient(45deg,rgba(255,255,255,.025) 0 2px,transparent 2px 5px),repeating-linear-gradient(-45deg,rgba(0,0,0,.08) 0 2px,transparent 2px 5px),var(--cloth)}
+button{font-family:inherit;color:inherit}
+#app{max-width:1200px;margin:0 auto;padding:8px}
+#top{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:8px 12px;margin-bottom:8px;border:1px solid var(--gold2);border-radius:6px;
+background:linear-gradient(180deg,#1b4434,#0f2c22);box-shadow:inset 0 0 0 3px #0b231b,inset 0 0 0 4px rgba(216,175,82,.55)}
+#top h1{margin:0;font-size:22px;letter-spacing:.04em;color:var(--gold);font-weight:700;text-shadow:0 1px 0 #000;flex:1 1 auto;white-space:nowrap;font-variant:small-caps}
+#top h1 i{color:var(--verm);font-style:normal}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{background:var(--parch);border:1px solid var(--gold2);border-radius:4px;padding:3px 8px;font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap;box-shadow:inset 0 0 0 1px rgba(255,255,255,.4)}
+.chip b{font-size:15px}
+.chip small{color:var(--ink2);font-variant:small-caps;letter-spacing:.04em;margin-right:3px}
+.coin{display:inline-block;width:.8em;height:.8em;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe9a0,#d8af52 50%,#8c6a22);border:1px solid #6b4f12;vertical-align:-1px;margin-right:3px}
+#tabs{display:none;gap:4px;margin-bottom:8px}
+#tabs button{flex:1;min-height:44px;border:1px solid var(--gold2);background:#0e2a20;color:var(--parch2);font-size:16px;border-radius:6px;font-variant:small-caps;letter-spacing:.05em;cursor:pointer}
+#tabs button.on{background:var(--parch);color:var(--verm2);font-weight:700}
+#main{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);grid-template-areas:"map market" "ledger market";gap:8px;align-items:start}
+#secMap{grid-area:map}#secMarket{grid-area:market}#secLedger{grid-area:ledger}
+.page{background:radial-gradient(ellipse at center,var(--parch) 55%,var(--parch2) 100%);border:1px solid var(--gold2);border-radius:5px;padding:10px;
+box-shadow:0 3px 10px rgba(0,0,0,.45),inset 0 0 0 3px var(--parch),inset 0 0 0 4px rgba(140,106,34,.7);margin-bottom:8px}
+.page:last-child{margin-bottom:0}
+h2{margin:0 0 8px;font-size:17px;font-variant:small-caps;letter-spacing:.06em;color:var(--verm2);display:flex;align-items:center;gap:8px}
+h2::after{content:"";flex:1;height:2px;background:linear-gradient(90deg,var(--gold),transparent)}
+h2 .sub{font-size:13px;color:var(--ink2);font-variant:normal;letter-spacing:0;font-style:italic;order:2}
+svg.map{width:100%;height:auto;display:block;border-radius:3px;border:1px solid var(--gold2);touch-action:manipulation}
+.map .town{cursor:pointer}
+.map text{font-family:var(--serif)}
+.dests{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.btn{min-height:44px;min-width:44px;padding:6px 12px;border-radius:6px;border:1px solid var(--gold2);background:linear-gradient(180deg,#2d5c46,#1a3f30);color:var(--parch);font-size:15px;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 1px 2px rgba(0,0,0,.3);touch-action:manipulation}
+.btn:active{transform:translateY(1px)}
+.btn[disabled]{opacity:.42;cursor:default;transform:none}
+.btn.verm{background:linear-gradient(180deg,#d2472b,#9a2a15)}
+.btn.lapis{background:linear-gradient(180deg,#336b9c,#1c4468)}
+.btn.gold{background:linear-gradient(180deg,#f0cf78,#b88c2e);color:var(--ink);font-weight:700}
+.btn.ghost{background:var(--parch);color:var(--ink)}
+.btn.sel{background:linear-gradient(180deg,#f0cf78,#b88c2e);color:var(--ink)}
+.dests .btn{flex:1 1 140px;text-align:left;line-height:1.15}
+.dests .btn small{display:block;font-size:12px;opacity:.85}
+.card{margin-top:8px;padding:8px 10px;border:1px dashed var(--gold2);border-radius:5px;background:rgba(255,250,235,.55);font-size:14px}
+.card h3{margin:0 0 4px;font-size:17px;color:var(--ink)}
+.card p{margin:3px 0}
+.warn{color:var(--verm2);font-weight:700}
+.toggle{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+.toggle input{width:22px;height:22px;accent-color:var(--verm)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.mkt th{font-size:12px;font-variant:small-caps;letter-spacing:.05em;color:var(--ink2);text-align:right;padding:2px 4px;border-bottom:2px solid var(--gold2);font-weight:600}
+.mkt th:first-child{text-align:left}
+.mkt td{padding:2px 4px;text-align:right;border-bottom:1px solid rgba(140,106,34,.35);height:46px;font-size:15px}
+.mkt td:first-child{text-align:left}
+.mkt tr.row{cursor:pointer}
+.mkt tr.row:hover td{background:rgba(216,175,82,.15)}
+.mkt tr.on td{background:rgba(216,175,82,.38)}
+.mkt tr.on td:first-child{box-shadow:inset 4px 0 0 var(--verm)}
+.sp-s{display:none}
+.gname{display:flex;align-items:center;gap:6px;font-weight:700;white-space:nowrap}
+.dot{display:inline-block;width:13px;height:13px;border-radius:50%;border:1px solid rgba(0,0,0,.55);flex:none;box-shadow:inset -2px -2px 0 rgba(0,0,0,.2)}
+.tag{font-size:11px;padding:0 3px;border-radius:3px;color:#fff;font-weight:700}
+.tag.up{background:var(--moss)}.tag.dn{background:var(--verm)}
+.else{font-size:13px;line-height:1.1;color:var(--ink2)}
+.else b{color:var(--ink);font-size:14px}
+.else.good b{color:#1f6b2a}
+.else i{font-size:11px}
+.trade{margin-top:10px;padding:8px;border-radius:6px;background:rgba(34,81,125,.09);border:1px solid rgba(34,81,125,.35)}
+.trade .th{font-size:14px;margin-bottom:6px;line-height:1.35}
+.step{display:flex;gap:5px;align-items:stretch;flex-wrap:wrap}
+.step .btn{flex:1 1 44px;padding:4px 6px}
+.step output{flex:1 1 54px;min-height:44px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;background:var(--parch);border:1px solid var(--gold2);border-radius:6px;font-variant-numeric:tabular-nums}
+.go{display:flex;gap:6px;margin-top:6px}
+.go .btn{flex:1;font-size:16px;font-weight:700}
+.why{font-size:13px;color:var(--verm2);min-height:1.2em;margin-top:4px;font-style:italic}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.acts .btn{flex:1 1 150px}
+.hint{font-size:13px;color:var(--ink2);font-style:italic;margin:6px 0 0}
+.news{list-style:none;margin:0;padding:0;max-height:230px;overflow-y:auto;font-size:14px}
+.news li{padding:5px 2px 5px 28px;border-bottom:1px solid rgba(140,106,34,.3);position:relative;line-height:1.3}
+.news li::before{content:"";position:absolute;left:4px;top:7px;width:14px;height:14px;border-radius:50%;background:var(--gold2)}
+.news li.bad::before{background:var(--verm)}.news li.good::before{background:var(--moss)}.news li.rum::before{background:var(--plum)}.news li.ok::before{background:var(--lapis)}
+.news li small{color:var(--ink2);font-variant:small-caps;margin-right:4px}
+.mem{font-size:12px}
+.mem th{font-variant:small-caps;color:var(--ink2);font-weight:600;padding:2px;border-bottom:2px solid var(--gold2)}
+.mem td{text-align:center;padding:3px 1px;border-bottom:1px solid rgba(140,106,34,.3);line-height:1.15}
+.mem td:first-child{text-align:left;font-weight:700;white-space:nowrap}
+.mem td span{display:block;color:var(--ink2)}
+.mem tr.here td{background:rgba(195,54,29,.1)}
+.mem .age{font-weight:400;font-size:11px;color:var(--ink2);display:block}
+.mem .stale{opacity:.55}
+#overlay{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:14px;background:rgba(6,20,15,.82);z-index:10;overflow-y:auto}
+#overlay.on{display:flex}
+.page.modal{max-width:470px;width:100%;text-align:center;padding:18px 20px 20px;margin:auto}
+.modal h1{margin:6px 0 2px;font-size:32px;color:var(--verm2);font-variant:small-caps;letter-spacing:.05em}
+.modal p{font-size:16px;line-height:1.45;margin:8px 0}
+.modal .big{font-size:40px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+.modal .rank{font-size:22px;color:var(--plum);font-style:italic}
+.modal .btn{width:100%;margin-top:8px;font-size:18px}
+.flash{animation:fl .6s}
+@keyframes fl{from{background:rgba(216,175,82,.8)}to{background:transparent}}
+.pl{color:#1f6b2a;font-weight:700}.mi{color:var(--verm2);font-weight:700}
+.mkt td small{display:block;font-size:12px;line-height:1}
+.go .btn small{display:block;font-size:12px;font-weight:400;opacity:.9}
+.chip.neg{background:#f3c9bd;border-color:var(--verm)}.chip.late b{color:var(--verm2)}
+.clerk{margin:0 0 10px;padding:8px 10px;border-left:4px solid var(--plum);background:rgba(109,45,91,.08);border-radius:0 6px 6px 0;font-size:14px;line-height:1.4}
+.clerk b.h{display:block;font-variant:small-caps;letter-spacing:.05em;color:var(--plum);font-size:13px}
+.clerk p{margin:3px 0}
+.report{margin:0 0 10px;padding:8px 10px;border:1px solid var(--lapis);background:rgba(34,81,125,.1);border-radius:6px;font-size:14px;line-height:1.4;position:relative}
+.report h3{margin:0 0 2px;font-size:16px;color:var(--lapis);padding-right:40px}
+.report ul{margin:4px 0 0;padding-left:18px}.report li.bad{color:var(--verm2)}
+.report .x{position:absolute;top:2px;right:2px;min-height:44px;min-width:44px;border:0;background:none;font-size:22px;cursor:pointer;color:var(--ink2)}
+.report .btn{margin-top:6px;width:100%}
+.route{font-weight:700;color:var(--lapis)}
+.endchart{width:100%;height:auto;margin:6px 0 2px;background:rgba(255,250,235,.6);border:1px solid var(--gold2);border-radius:4px}
+@media (pointer:coarse){.kb{display:none}}
+@media (min-width:821px){
+ #main{grid-template-areas:"map market" "ledger ledger"}
+ #secLedger{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:8px;align-items:start}
+ #secLedger .page{margin:0}
+}
+@media (max-width:820px){
+ #main{display:block}
+ #tabs{display:flex}
+ .pane{display:none}.pane.on{display:block}
+ #top h1{font-size:19px;flex-basis:100%}
+}
+@media (max-width:420px){
+ #app{padding:5px}.page{padding:7px}
+ .mkt td{font-size:14px;padding:2px 2px}.mkt th{padding:2px 2px}
+ .gname{gap:4px}.chip{font-size:13px;padding:3px 6px}
+ .hide-s{display:none}.sp-s{display:block;line-height:0;margin:2px 0 0 17px}
+ .step{flex-wrap:nowrap;gap:4px}.step .btn{flex:1 1 0;min-width:0;padding:0 2px}.step output{flex:1 1 0;min-width:0}
+}
+</style>
+</head>
+<body>
+<div id="app">
+ <header id="top"><h1>Merchant's <i>Ledger</i></h1><div class="chips" id="chips"></div></header>
+ <nav id="tabs"><button data-act="tab" data-v="market">Market</button><button data-act="tab" data-v="map">Map</button><button data-act="tab" data-v="ledger">Ledger</button></nav>
+ <main id="main">
+  <section id="secMap" class="pane"></section>
+  <section id="secMarket" class="pane"></section>
+  <section id="secLedger" class="pane"></section>
+ </main>
+</div>
+<div id="overlay"></div>
+<script>
+(() => {
+'use strict';
+// ---------- static world ----------
+const GOODS = [
+  {n:'Grain', b:8,  d:110, c:'#e0b83f'},
+  {n:'Salt',  b:13, d:95,  c:'#f2f0e8'},
+  {n:'Wool',  b:18, d:80,  c:'#cdb894'},
+  {n:'Timber',b:24, d:70,  c:'#8a5a2b'},
+  {n:'Iron',  b:36, d:55,  c:'#6c7683'},
+  {n:'Spices',b:62, d:30,  c:'#cf5520'},
+  {n:'Silk',  b:96, d:20,  c:'#9b3a92'}];
+const G = GOODS.length;
+const TOWNS = [
+  {n:'Elmsworth',  a:'Elm', x:78,  y:74,  p:[3,2], m:[1,6],   w:1, t:'A timber town beneath old elms. A wainwright builds carts here.'},
+  {n:'Ironholt',   a:'Irn', x:252, y:54,  p:[4,1], m:[0,2,5], w:0, t:'Mines and forges in the high pass. Miners pay for bread and wool.'},
+  {n:'Harrowgate', a:'Har', x:132, y:162, p:[0,2], m:[4,1],   w:0, t:'Market town amid barley and sheep.'},
+  {n:'Kingsreach', a:'Kng', x:276, y:152, p:[],    m:[6,5,0], w:1, t:'The royal city: rich buyers, dear goods. A wainwright works by the gate.'},
+  {n:'Saltmere',   a:'Slt', x:84,  y:244, p:[1,0], m:[3,2,4], w:0, t:'Salt pans and fishing boats on the grey shore.'},
+  {n:'Port Vesper',a:'Vsp', x:336, y:246, p:[5,6], m:[3,4,2], w:0, t:'Eastern ships unload silk and spice at the quays.'}];
+const T = TOWNS.length;
+// [townA, townB, days, toll]
+const ROADS = [[0,1,3,4],[0,2,1,2],[2,3,2,4],[1,3,2,3],[2,4,2,3],[4,5,4,6],[3,5,2,5],[4,3,3,4]];
+const CAPS = [20,40,70], UPG = [250,700], DAYS = 60, SPREAD = 0.86;
+const SAVE = 'merchantsLedger.save.v1', BEST = 'merchantsLedger.best.v1';
+const RANKS = [[0,'Penniless Wanderer'],[300,'Peddler'],[600,'Hawker'],[1000,'Chapman'],[1600,'Trader'],[2800,'Merchant'],[4500,'Guildmaster'],[7000,'Merchant Prince']];
+const GLUT = ['a bumper harvest','the salt pans run fat','shearing season','the felling season','a rich new seam','a spice fleet docking','a silk caravan arriving'];
+
+let S = null;               // run state (saved)
+let tab = 'market', retireArm = false, why = '', lastCoins = null;
+
+// ---------- seeded PRNG (mulberry32), state lives in S.rs ----------
+function rnd(){ let t = (S.rs = (S.rs + 0x6D2B79F5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+function gauss(){ const u = 1 - rnd(), v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(6.283185307 * v); }
+function ri(a, b){ return a + Math.floor(rnd() * (b - a + 1)); }
+function pick(a){ return a[Math.floor(rnd() * a.length)]; }
+
+// ---------- storage ----------
+function store(k, v){ try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
+function fetchK(k){ try { return localStorage.getItem(k); } catch (e) { return null; } }
+function getBest(){ const b = parseInt(fetchK(BEST), 10); return isFinite(b) ? b : 0; }
+function save(){ if (S && !S.over) store(SAVE, JSON.stringify(S)); }
+
+// ---------- helpers ----------
+function roadIdx(a, b){ for (let i = 0; i < ROADS.length; i++){ const r = ROADS[i]; if ((r[0] === a && r[1] === b) || (r[0] === b && r[1] === a)) return i; } return -1; }
+function roadName(i){ const r = ROADS[i]; return TOWNS[r[0]].n + '–' + TOWNS[r[1]].n; }
+function neighbours(t){ const out = []; ROADS.forEach((r, i) => { if (r[0] === t) out.push([r[1], i]); else if (r[1] === t) out.push([r[0], i]); }); return out; }
+function route(a, b){ // cheapest open route by days (ties: fewer legs); {path:[towns], days, toll}
+  const dist = Array(T).fill(Infinity), prev = Array(T).fill(-1), done = Array(T).fill(false); dist[a] = 0;
+  for (let k = 0; k < T; k++){
+    let u = -1; for (let i = 0; i < T; i++) if (!done[i] && (u < 0 || dist[i] < dist[u])) u = i;
+    if (u < 0 || dist[u] === Infinity) break; done[u] = true;
+    for (const [v, r] of neighbours(u)){ if (closed(r)) continue; const nd = dist[u] + ROADS[r][2] + 0.01; if (nd < dist[v]){ dist[v] = nd; prev[v] = u; } }
+  }
+  if (a === b || dist[b] === Infinity) return null;
+  const path = [b]; while (path[0] !== a) path.unshift(prev[path[0]]);
+  let days = 0, toll = 0; for (let i = 1; i < path.length; i++){ const R = ROADS[roadIdx(path[i - 1], path[i])]; days += R[2]; toll += R[3]; }
+  return {path, days, toll};
+}
+function closed(r){ return S.ev.some(e => e.k === 'storm' && e.r === r); }
+function bandits(r){ return S.ev.some(e => e.k === 'bandits' && e.r === r); }
+function evMod(t, g){ let m = 1; for (const e of S.ev) if (e.t === t && e.g === g && e.m) m *= e.m; return m; }
+function raw(t, g, pr){ return GOODS[g].b * S.mult[t][g] * Math.exp(S.f[t][g]) * evMod(t, g) * (1 + (pr === undefined ? S.press[t][g] : pr)); }
+function bp(t, g, pr){ return Math.max(1, Math.ceil(raw(t, g, pr))); }
+function sp(t, g, pr){ return Math.max(1, Math.floor(raw(t, g, pr) * SPREAD)); }
+function quote(t, g, n, buy){
+  let pr = S.press[t][g], tot = 0; const k = 1 / GOODS[g].d;
+  for (let i = 0; i < n; i++){
+    if (buy){ tot += bp(t, g, pr); pr = Math.min(2, pr + k); }
+    else { tot += sp(t, g, pr); pr = Math.max(-0.7, pr - k); }
+  }
+  return {tot, pr};
+}
+function load(){ return S.cargo.reduce((a, b) => a + b, 0); }
+function cap(){ return CAPS[S.capLvl]; }
+function upkeep(){ return 3 + 2 * S.capLvl; }
+function maxBuy(g){
+  const room = cap() - load(); let pr = S.press[S.town][g], tot = 0, n = 0; const k = 1 / GOODS[g].d;
+  while (n < room){ const p = bp(S.town, g, pr); if (tot + p > S.coins) break; tot += p; n++; pr = Math.min(2, pr + k); }
+  return n;
+}
+function worth(){ let w = S.coins; for (let g = 0; g < G; g++) if (S.cargo[g]) w += quote(S.town, g, S.cargo[g], false).tot; return w; }
+function rankOf(v){ let r = RANKS[0][1]; for (const [m, n] of RANKS) if (v >= m) r = n; return r; }
+function news(txt, k){ S.nc = (S.nc || 0) + 1; S.news.unshift({d: S.day, txt, k: k || ''}); if (S.news.length > 40) S.news.length = 40; }
+function see(t){ for (let g = 0; g < G; g++) S.mem[t][g] = {b: bp(t, g), s: sp(t, g), d: S.day}; }
+function pushHist(){ for (let t = 0; t < T; t++) for (let g = 0; g < G; g++){ const h = S.hist[t][g]; h.push(bp(t, g)); if (h.length > 20) h.shift(); } }
+
+// ---------- new run ----------
+function newGame(seed){
+  seed = (seed >>> 0) || 1;
+  S = {v:1, seed, rs: seed | 0, day:1, coins:200, capLvl:0, town:2, cargo:Array(G).fill(0), basis:Array(G).fill(0),
+       mult:[], f:[], press:[], hist:[], mem:[], ev:[], news:[], sel:0, qty:1, dest:-1, guards:false, over:false,
+       stats:{profit:0, trades:0, robbed:0, events:0, best:null}, wh:[], nc:0, trip:null};
+  for (let t = 0; t < T; t++){
+    S.mult.push([]); S.f.push([]); S.press.push([]); S.hist.push([]); S.mem.push([]);
+    for (let g = 0; g < G; g++){
+      const tw = TOWNS[t];
+      let m = tw.p.includes(g) ? 0.6 : tw.m.includes(g) ? 1.42 : (t === 3 ? 1.12 : 1.0);
+      m *= 0.88 + rnd() * 0.24;
+      S.mult[t].push(m); S.f[t].push(gauss() * 0.1); S.press[t].push(0); S.hist[t].push([]); S.mem[t].push(null);
+    }
+  }
+  for (let i = 0; i < 14; i++){ drift(); pushHist(); }
+  see(S.town);
+  S.wh.push({d:1, w:200});
+  news('You set out from Harrowgate with a small cart and 200 coins. The guild will audit your ledger on day 60.', 'ok');
+  news('Every town remembers its own prices; you remember only what you have seen. Keep your ledger fresh.', '');
+  S.news.reverse();
+}
+
+// ---------- simulation ----------
+function drift(){
+  for (let t = 0; t < T; t++) for (let g = 0; g < G; g++){
+    S.f[t][g] = Math.max(-0.6, Math.min(0.6, S.f[t][g] * 0.88 + gauss() * 0.075));
+    S.press[t][g] *= 0.72;
+  }
+}
+function spawnEvent(){
+  const r = rnd(), u = S.day;
+  if (r < 0.36){
+    const road = ri(0, ROADS.length - 1);
+    if (S.ev.some(e => e.r === road)) return;
+    if (r < 0.17){
+      const e = {k:'storm', r:road, u:u + ri(2, 3)}; S.ev.push(e);
+      news('A great storm floods the ' + roadName(road) + ' road. Impassable until day ' + (e.u + 1) + '.', 'bad');
+    } else {
+      const e = {k:'bandits', r:road, u:u + ri(4, 7)}; S.ev.push(e);
+      news('Bandits prowl the ' + roadName(road) + ' road. Hire guards or risk your cargo.', 'bad');
+    }
+  } else {
+    const t = ri(0, T - 1), tw = TOWNS[t];
+    let g, e;
+    if (r < 0.62){
+      const pool = []; for (let i = 0; i < G; i++) if (!tw.p.includes(i)) pool.push(i);
+      g = pick(pool); e = {k:'fest', t, g, m:1.5 + rnd() * 0.35, u:u + ri(4, 6)};
+      if (S.ev.some(x => x.t === t && x.g === g)) return;
+      news('Festival at ' + tw.n + '! ' + GOODS[g].n + ' is in great demand until day ' + e.u + '.', 'good');
+    } else if (r < 0.84){
+      g = tw.p.length ? pick(tw.p) : ri(0, G - 1); e = {k:'glut', t, g, m:0.55 + rnd() * 0.15, u:u + ri(4, 6)};
+      if (S.ev.some(x => x.t === t && x.g === g)) return;
+      news('Glut at ' + tw.n + ': ' + GLUT[g] + ' sends ' + GOODS[g].n.toLowerCase() + ' prices tumbling.', 'good');
+    } else {
+      g = ri(0, G - 1); e = {k:'short', t, g, m:1.4 + rnd() * 0.25, u:u + ri(4, 6)};
+      if (S.ev.some(x => x.t === t && x.g === g)) return;
+      news('Shortage at ' + tw.n + ': ' + GOODS[g].n.toLowerCase() + ' runs scarce and dear.', 'bad');
+    }
+    S.ev.push(e);
+  }
+  S.stats.events++;
+}
+function rumour(){
+  let t = ri(0, T - 1); if (t === S.town) t = (t + 1) % T;
+  const g = ri(0, G - 1);
+  S.mem[t][g] = {b: bp(t, g), s: sp(t, g), d: S.day};
+  news('A traveller swears ' + TOWNS[t].n + ' pays ' + sp(t, g) + ' for ' + GOODS[g].n.toLowerCase() + '.', 'rum');
+}
+function dayTick(){
+  S.day++;
+  drift();
+  S.ev = S.ev.filter(e => {
+    if (e.u >= S.day) return true;
+    if (e.k === 'storm') news('The storm passes; the ' + roadName(e.r) + ' road is open again.', 'ok');
+    else if (e.k === 'bandits') news('Wardens drive the bandits from the ' + roadName(e.r) + ' road.', 'ok');
+    return false;
+  });
+  if (S.ev.length < 5 && rnd() < 0.34) spawnEvent();
+  if (rnd() < 0.2) rumour();
+  pushHist();
+  S.wh.push({d:S.day, w:Math.round(worth())});
+}
+
+// ---------- actions ----------
+function buy(g, n){
+  if (S.over || n < 1) return false;
+  if (n > cap() - load()){ why = 'Your cart has room for only ' + (cap() - load()) + ' more.'; return false; }
+  const q = quote(S.town, g, n, true);
+  if (q.tot > S.coins){ why = 'You cannot afford ' + n + ' ' + GOODS[g].n.toLowerCase() + '.'; return false; }
+  S.coins -= q.tot; S.basis[g] = (S.basis[g] * S.cargo[g] + q.tot) / (S.cargo[g] + n); S.cargo[g] += n;
+  S.press[S.town][g] = q.pr; S.stats.trades++; see(S.town); why = '';
+  return true;
+}
+function sell(g, n){
+  if (S.over || n < 1) return false;
+  if (n > S.cargo[g]){ why = 'You only carry ' + S.cargo[g] + '.'; return false; }
+  const q = quote(S.town, g, n, false);
+  const gain = Math.round(q.tot - S.basis[g] * n);
+  if (!S.stats.best || gain > S.stats.best.p) S.stats.best = {p:gain, g, n, t:S.town};
+  S.coins += q.tot; S.stats.profit += q.tot - S.basis[g] * n; S.cargo[g] -= n; if (!S.cargo[g]) S.basis[g] = 0;
+  S.press[S.town][g] = q.pr; S.stats.trades++; see(S.town); why = '';
+  return true;
+}
+function tripInfo(dest){
+  const r = roadIdx(S.town, dest); if (r < 0) return null;
+  const R = ROADS[r], days = R[2], ban = bandits(r);
+  return {r, days, toll:R[3], up:upkeep() * days, ban, guard: ban ? 8 + 6 * days : 0, closed: closed(r), arrive: S.day + days};
+}
+function travel(dest){
+  const ti = tripInfo(dest);
+  if (!ti || ti.closed || ti.arrive > DAYS || S.over) return false;
+  const hired = ti.ban && S.guards, nc0 = S.nc || 0, from = S.town;
+  S.coins -= ti.toll + (hired ? ti.guard : 0);
+  for (let d = 0; d < ti.days; d++){ S.coins -= upkeep(); dayTick(); }
+  S.town = dest;
+  if (ti.ban && !hired && rnd() < 0.5){
+    let lost = 0; const frac = 0.3 + rnd() * 0.25;
+    for (let g = 0; g < G; g++){ const l = Math.round(S.cargo[g] * frac); S.cargo[g] -= l; lost += l; if (!S.cargo[g]) S.basis[g] = 0; }
+    const purse = Math.min(Math.max(0, S.coins), Math.round(S.coins * 0.1));
+    S.coins -= purse; S.stats.robbed++;
+    news('Ambushed on the ' + roadName(ti.r) + ' road! Bandits took ' + lost + ' goods and ' + purse + ' coins.', 'bad');
+  } else if (hired){
+    news('Your hired guards see you safely past the bandits.', 'ok');
+  }
+  news('Arrived at ' + TOWNS[dest].n + ' on day ' + S.day + '.', '');
+  const fresh = S.news.slice(0, Math.max(0, (S.nc || 0) - nc0)).filter(n => n.txt.indexOf('Arrived at') !== 0).reverse();
+  S.trip = {from, to:dest, days:ti.days, toll:ti.toll, up:ti.up, guard:hired ? ti.guard : 0, notes:fresh.slice(-5).map(n => ({t:n.txt, k:n.k}))};
+  see(dest); S.dest = -1; S.guards = false; S.qty = 1; why = '';
+  return true;
+}
+function rest(){ if (S.over || S.day >= DAYS) return false; S.coins -= upkeep(); dayTick(); see(S.town); news('You rest a day at ' + TOWNS[S.town].n + '.', ''); return true; }
+function upgrade(){
+  if (!TOWNS[S.town].w || S.capLvl >= 2 || S.coins < UPG[S.capLvl]) return false;
+  S.coins -= UPG[S.capLvl]; S.capLvl++;
+  news('The wainwright fits you a larger cart: room for ' + cap() + ' goods (upkeep now ' + upkeep() + '/day).', 'good');
+  return true;
+}
+function closeLedger(){
+  for (let g = 0; g < G; g++) if (S.cargo[g]) sell(g, S.cargo[g]);
+  S.over = true;
+  const fin = S.coins, best = getBest();
+  S.final = fin; S.newBest = fin > best;
+  if (S.newBest) store(BEST, String(fin));
+  store(SAVE, null);
+  return fin;
+}
+
+// ---------- rendering ----------
+const $ = id => document.getElementById(id);
+const fmt = n => (n < 0 ? '−' : '') + Math.abs(Math.round(n)).toLocaleString('en-US');
+const coin = n => '<span class="coin"></span>' + fmt(n);
+
+function renderTop(){
+  const w = worth();
+  $('chips').innerHTML =
+    '<span class="chip' + (DAYS - S.day <= 5 ? ' late' : '') + '"><small>day</small><b>' + S.day + '</b>/' + DAYS + (DAYS - S.day <= 5 && S.day < DAYS ? ' · ' + (DAYS - S.day) + ' left' : '') + '</span>' +
+    '<span class="chip' + (S.coins < 0 ? ' neg' : '') + (lastCoins !== null && lastCoins !== S.coins ? ' flash' : '') + '"><small>' + (S.coins < 0 ? 'debt' : 'purse') + '</small><b>' + coin(S.coins) + '</b></span>' +
+    '<span class="chip"><small>cart</small><b>' + load() + '</b>/' + cap() + '</span>' +
+    '<span class="chip"><small>worth</small><b>' + fmt(w) + '</b></span>';
+  lastCoins = S.coins;
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === tab));
+  ['Map','Market','Ledger'].forEach(n => $('sec' + n).classList.toggle('on', tab === n.toLowerCase()));
+}
+
+function spark(h, W, H){
+  if (h.length < 2) return '';
+  W = W || 46; H = H || 22; let lo = Math.min(...h), hi = Math.max(...h); if (hi - lo < 1){ hi += 0.5; lo -= 0.5; }
+  const pts = h.map((v, i) => [(i / (h.length - 1)) * (W - 4) + 2, H - 3 - ((v - lo) / (hi - lo)) * (H - 6)]);
+  const up = h[h.length - 1] >= h[0];
+  const last = pts[pts.length - 1];
+  return '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true"><polyline fill="none" stroke="' + (up ? '#3c6b35' : '#a8301a') + '" stroke-width="1.6" stroke-linejoin="round" points="' +
+    pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ') + '"/><circle cx="' + last[0].toFixed(1) + '" cy="' + last[1].toFixed(1) + '" r="2.4" fill="#8c6a22"/></svg>';
+}
+
+function bestElsewhere(g){
+  let best = null;
+  for (let t = 0; t < T; t++){ if (t === S.town) continue; const m = S.mem[t][g]; if (m && (!best || m.s > best.s)) best = {s:m.s, d:S.day - m.d, t}; }
+  return best;
+}
+
+function profitTag(d){ d = Math.round(d); return '<small class="' + (d >= 0 ? 'pl' : 'mi') + '">' + (d >= 0 ? '+' : '−') + Math.abs(d) + ' ea</small>'; }
+function gainText(d){ d = Math.round(d); return d >= 0 ? 'profit +' + fmt(d) : 'loss ' + fmt(-d); }
+function ago(d){ return d ? d + 'd ago' : 'today'; }
+function clerkHtml(){
+  const t = S.town, tips = [];
+  for (let g = 0; g < G; g++){
+    if (!S.cargo[g]) continue;
+    const here = sp(t, g), be = bestElsewhere(g), nm = GOODS[g].n.toLowerCase();
+    if (be && be.s > here * 1.08){
+      const rt = route(t, be.t);
+      tips.push([be.s - here, 'Hold your ' + nm + ': ' + TOWNS[be.t].n + ' paid <b>' + be.s + '</b> (' + ago(be.d) + (rt ? ', ' + rt.days + 'd away' : '') + '); here you get ' + here + '.']);
+    } else if (here > S.basis[g]) tips.push([99, 'Sell your ' + nm + ' here: <b>' + here + '</b> each, +' + Math.round(here - S.basis[g]) + ' on what you paid, and nothing you remember pays better.']);
+  }
+  const buys = [];
+  for (let g = 0; g < G; g++){
+    const b = bp(t, g), be = bestElsewhere(g); if (!be) continue;
+    const rt = route(t, be.t); if (!rt) continue;
+    const m = be.s - b; if (m < 3 || m / b < 0.15) continue;
+    buys.push([m / Math.max(1, rt.days), 'Buy ' + GOODS[g].n.toLowerCase() + ' at <b>' + b + '</b> → ' + TOWNS[be.t].n + ' paid ' + be.s + ' (' + ago(be.d) + ', ' + rt.days + 'd away): about <b>+' + m + '</b> each.']);
+  }
+  buys.sort((a, b) => b[0] - a[0]);
+  tips.sort((a, b) => b[0] - a[0]);
+  const lines = tips.slice(0, 2).concat(buys.slice(0, 3 - Math.min(2, tips.length))).map(x => '<p>' + x[1] + '</p>');
+  if (!lines.length) lines.push('<p>Nothing you remember beats today\'s prices here. Visit a town you have not seen lately to learn its prices.</p>');
+  return '<div class="clerk"><b class="h">Clerk\'s notes · from prices you remember</b>' + lines.join('') + '</div>';
+}
+function reportHtml(){
+  const r = S.trip; if (!r) return '';
+  const cost = r.toll + r.up + r.guard;
+  let h = '<div class="report"><button class="x" data-act="dismiss" aria-label="Dismiss">×</button><h3>' + TOWNS[r.from].n + ' → ' + TOWNS[r.to].n + '</h3>' +
+    r.days + ' day' + (r.days > 1 ? 's' : '') + ' on the road: toll ' + r.toll + ' · upkeep ' + r.up + (r.guard ? ' · guards ' + r.guard : '') + ' = <b>−' + cost + '</b>';
+  if (r.notes.length) h += '<ul>' + r.notes.map(n => '<li class="' + n.k + '">' + n.t + '</li>').join('') + '</ul>';
+  if (S.dest >= 0 && S.dest !== S.town){
+    const rt = route(S.town, S.dest);
+    if (rt) h += '<button class="btn gold" data-act="go">Continue to ' + TOWNS[S.dest].n + (rt.path[1] !== S.dest ? ' (next stop ' + TOWNS[rt.path[1]].n + ')' : '') + '</button>';
+  }
+  return h + '</div>';
+}
+function renderMarket(){
+  const t = S.town, tw = TOWNS[t];
+  let h = '<div class="page"><h2>Market of ' + tw.n + '<span class="sub">day ' + S.day + '</span></h2>' + reportHtml() + clerkHtml();
+  h += '<table class="mkt"><thead><tr><th>Good</th><th class="hide-s">14 days</th><th>Buy</th><th>Sell</th><th>Cart</th><th>Best known</th></tr></thead><tbody>';
+  for (let g = 0; g < G; g++){
+    const gd = GOODS[g], b = bp(t, g), s = sp(t, g), m = evMod(t, g), be = bestElsewhere(g);
+    let tag = '';
+    if (m > 1.05) tag = ' <span class="tag up">▲</span>'; else if (m < 0.95) tag = ' <span class="tag dn">▼</span>';
+    const hs = S.hist[t][g].slice(-14);
+    h += '<tr class="row' + (S.sel === g ? ' on' : '') + '" data-act="sel" data-v="' + g + '">' +
+      '<td><span class="gname"><span class="dot" style="background:' + gd.c + '"></span>' + gd.n + tag + '</span><span class="sp-s">' + spark(hs, 40, 12) + '</span></td>' +
+      '<td class="hide-s">' + spark(hs) + '</td><td><b>' + b + '</b></td><td>' + s + '</td>' +
+      '<td>' + (S.cargo[g] ? S.cargo[g] + profitTag(s - S.basis[g]) : '<span style="opacity:.35">·</span>') + '</td>' +
+      '<td>' + (be ? '<div class="else' + (be.s > b ? ' good' : '') + '"><b>' + be.s + '</b> ' + TOWNS[be.t].a + '<br><i>' + (be.d ? be.d + 'd old' : 'today') + '</i></div>' : '<span class="else"><i>unknown</i></span>') + '</td></tr>';
+  }
+  h += '</tbody></table>';
+  // trade panel
+  const g = S.sel, gd = GOODS[g], n = Math.max(1, S.qty);
+  const qb = quote(t, g, n, true), qs = quote(t, g, Math.min(n, S.cargo[g]), false);
+  const canBuy = !S.over && n <= cap() - load() && qb.tot <= S.coins;
+  const canSell = !S.over && S.cargo[g] >= n;
+  const be = bestElsewhere(g);
+  h += '<div class="trade"><div class="th"><span class="dot" style="background:' + gd.c + ';vertical-align:-1px"></span> <b>' + gd.n + '</b> · in cart <b>' + S.cargo[g] + '</b>' +
+    (S.cargo[g] ? ' (paid ~' + Math.round(S.basis[g]) + ' each)' : '') +
+    (be ? '<br><span style="color:var(--ink2)">Best you know: ' + TOWNS[be.t].n + ' pays <b>' + be.s + '</b> (' + (be.d ? be.d + ' day' + (be.d > 1 ? 's' : '') + ' old' : 'seen today') + ')</span>' : '') +
+    (tw.p.includes(g) ? '<br><i>Made here, so it is cheap.</i>' : tw.m.includes(g) ? '<br><i>Wanted here, so it sells dear.</i>' : '') + '</div>' +
+    '<div class="step"><button class="btn ghost" data-act="q" data-v="-5">−5</button><button class="btn ghost" data-act="q" data-v="-1">−1</button><output>' + n + '</output>' +
+    '<button class="btn ghost" data-act="q" data-v="1">+1</button><button class="btn ghost" data-act="q" data-v="5">+5</button>' +
+    '<button class="btn ghost" data-act="qmax">Max</button><button class="btn ghost" data-act="qall">All</button></div>' +
+    '<div class="go"><button class="btn" data-act="buy"' + (canBuy ? '' : ' disabled') + '>Buy ' + n + ' · ' + coin(qb.tot) + '</button>' +
+    '<button class="btn verm" data-act="sell"' + (canSell ? '' : ' disabled') + '>Sell ' + n + (canSell ? ' · ' + coin(qs.tot) + '<small>' + gainText(qs.tot - S.basis[g] * n) + '</small>' : '') + '</button></div>' +
+    '<div class="why">' + (why || (n > 1 && canBuy ? 'Average ' + (qb.tot / n).toFixed(1) + ' each: buying pushes the price up.' : '')) + '</div></div>';
+  // actions
+  h += '<div class="acts">';
+  if (S.day >= DAYS){
+    h += '<button class="btn gold" data-act="close">Close the Ledger · sell all &amp; tally</button>';
+  } else {
+    h += '<button class="btn lapis" data-act="rest">Rest a day (−' + upkeep() + ')</button>';
+  }
+  if (tw.w && S.capLvl < 2) h += '<button class="btn" data-act="upg"' + (S.coins >= UPG[S.capLvl] && !S.over ? '' : ' disabled') + '>Bigger cart → ' + CAPS[S.capLvl + 1] + ' · ' + coin(UPG[S.capLvl]) + '</button>';
+  h += '</div>';
+  if (!tw.w && S.capLvl < 2) h += '<p class="hint">Wainwrights in Elmsworth and Kingsreach can build you a bigger cart.</p>';
+  h += '<p class="hint kb">Keys: ↑ ↓ choose good · ← → amount (Shift ×5) · B buy · S sell · M max · A all · R rest</p>';
+  if (S.day >= DAYS) h += '<p class="hint">Day ' + DAYS + ': the guild auditors arrive. Sell what you can, then close the ledger.</p>';
+  h += '</div>';
+  $('secMarket').innerHTML = h;
+}
+
+function roadPath(r){
+  const A = TOWNS[r[0]], B = TOWNS[r[1]];
+  const mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2, dx = B.x - A.x, dy = B.y - A.y, L = Math.hypot(dx, dy);
+  const cx = mx - dy / L * 14, cy = my + dx / L * 14;
+  return {d:'M' + A.x + ' ' + A.y + ' Q' + cx.toFixed(1) + ' ' + cy.toFixed(1) + ' ' + B.x + ' ' + B.y, mx:(A.x + 2 * cx + B.x) / 4, my:(A.y + 2 * cy + B.y) / 4};
+}
+let mapDeco = '';
+function buildDeco(){
+  let s = '<defs><radialGradient id="vg" cx="50%" cy="45%" r="70%"><stop offset="55%" stop-color="#efdfb3"/><stop offset="100%" stop-color="#c9ad73"/></radialGradient>' +
+    '<pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><line x1="0" y1="0" x2="0" y2="5" stroke="#a4893f" stroke-width="1.2"/></pattern></defs>' +
+    '<rect width="400" height="300" fill="url(#vg)"/>';
+  // sea
+  s += '<path d="M0 300 L0 270 C50 262 90 284 150 276 C210 268 250 292 300 280 C340 272 370 276 400 268 L400 300Z" fill="#22517d"/>' +
+       '<path d="M0 270 C50 262 90 284 150 276 C210 268 250 292 300 280 C340 272 370 276 400 268" fill="none" stroke="#d8af52" stroke-width="1.5"/>';
+  for (let i = 0; i < 9; i++){ const x = 20 + i * 44, y = 289 + (i % 2) * 5; s += '<path d="M' + x + ' ' + y + ' q5 -4 10 0 q5 4 10 0" fill="none" stroke="#9cc0dc" stroke-width="1" opacity=".7"/>'; }
+  s += '<text x="200" y="296" text-anchor="middle" font-size="10" font-style="italic" fill="#efdfb3" letter-spacing="3">THE AMBER SEA</text>';
+  // river
+  s += '<path d="M232 30 C220 70 200 95 205 120 C210 150 190 190 205 220 C215 245 200 260 205 278" fill="none" stroke="#4f7fa8" stroke-width="2.2" opacity=".75"/>';
+  // mountains
+  [[200,48,16],[222,36,20],[284,34,18],[306,50,15],[326,38,14],[180,62,12]].forEach(([x,y,r]) => {
+    s += '<path d="M' + (x - r) + ' ' + (y + r * 0.8) + ' L' + x + ' ' + (y - r * 0.6) + ' L' + (x + r) + ' ' + (y + r * 0.8) + 'Z" fill="#b59a66" stroke="#5a4330" stroke-width="1.2"/>' +
+         '<path d="M' + (x - r * 0.33) + ' ' + (y - r * 0.05) + ' L' + x + ' ' + (y - r * 0.6) + ' L' + (x + r * 0.33) + ' ' + (y - r * 0.05) + 'Z" fill="#f6efdc"/>';
+  });
+  // forest
+  [[30,40],[48,30],[66,24],[118,38],[32,98],[22,72],[124,62],[138,90],[46,120],[106,104],[20,140]].forEach(([x,y]) => {
+    s += '<circle cx="' + x + '" cy="' + y + '" r="8" fill="#4d7a3f" stroke="#2a4a22" stroke-width="1"/><rect x="' + (x - 1) + '" y="' + (y + 6) + '" width="2" height="5" fill="#5a4330"/>';
+  });
+  // fields
+  [[150,190,30,16],[168,124,26,14],[96,190,24,14],[190,200,22,12]].forEach(([x,y,w,hh]) => {
+    s += '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + hh + '" fill="#d9bd6a" stroke="#a4893f"/><rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + hh + '" fill="url(#hatch)"/>';
+  });
+  // compass
+  s += '<g transform="translate(366,112)"><circle r="17" fill="none" stroke="#8c6a22" stroke-width="1"/><path d="M0 -20 L4 0 L0 20 L-4 0Z" fill="#c3361d"/><path d="M-20 0 L0 4 L20 0 L0 -4Z" fill="#2a1a0f"/><text y="-23" text-anchor="middle" font-size="9" fill="#2a1a0f" font-weight="700">N</text></g>';
+  mapDeco = s;
+}
+
+function renderMap(){
+  const here = S.town, nb = neighbours(here);
+  let s = '<svg class="map" viewBox="0 0 400 300" role="img" aria-label="Map of six towns and their roads">' + mapDeco;
+  const rt = S.dest >= 0 ? route(here, S.dest) : null, rr = new Set();
+  if (rt) for (let k = 1; k < rt.path.length; k++) rr.add(roadIdx(rt.path[k - 1], rt.path[k]));
+  ROADS.forEach((r, i) => {
+    const p = roadPath(r), mine = r[0] === here || r[1] === here, cl = closed(i), bn = bandits(i);
+    const sel = rr.has(i);
+    s += '<path d="' + p.d + '" fill="none" stroke="' + (cl ? '#22517d' : bn ? '#c3361d' : sel ? '#d8af52' : '#5a3a1e') + '" stroke-width="' + (sel ? 4.5 : mine ? 3 : 2) + '" stroke-dasharray="' + (cl ? '2 4' : '6 3') + '" stroke-linecap="round" opacity="' + (mine || cl || bn ? 1 : .7) + '"/>';
+    s += '<g transform="translate(' + p.mx.toFixed(1) + ',' + p.my.toFixed(1) + ')"><circle r="8.5" fill="#f6ecd0" stroke="' + (mine ? '#8c6a22' : '#a58e63') + '" stroke-width="1.2"/><text y="3.5" text-anchor="middle" font-size="10" font-weight="700" fill="#2a1a0f">' + r[2] + 'd</text>';
+    if (cl) s += '<g transform="translate(-2,-17)"><circle cx="-4" cy="0" r="5" fill="#5b7895"/><circle cx="3" cy="-2" r="6" fill="#5b7895"/><circle cx="8" cy="1" r="4" fill="#5b7895"/><path d="M-2 5 l-2 5 M3 5 l-2 5 M8 5 l-2 5" stroke="#22517d" stroke-width="1.4"/></g>';
+    if (bn) s += '<g transform="translate(0,-17)"><circle r="7" fill="#c3361d"/><path d="M-4 -4 L4 4 M4 -4 L-4 4" stroke="#f6ecd0" stroke-width="2" stroke-linecap="round"/></g>';
+    s += '</g>';
+  });
+  TOWNS.forEach((tw, i) => {
+    const isHere = i === here, adj = nb.some(x => x[0] === i), isDest = i === S.dest;
+    s += '<g class="town" data-act="dest" data-v="' + i + '" transform="translate(' + tw.x + ',' + tw.y + ')"><circle r="24" fill="transparent"/>';
+    if (isDest) s += '<circle r="16" fill="none" stroke="#d8af52" stroke-width="3" stroke-dasharray="4 3"/>';
+    if (isHere){
+      let pts = []; for (let k = 0; k < 18; k++){ const a = k / 18 * Math.PI * 2, rr = k % 2 ? 11.5 : 13.5; pts.push((Math.cos(a) * rr).toFixed(1) + ',' + (Math.sin(a) * rr).toFixed(1)); }
+      s += '<polygon points="' + pts.join(' ') + '" fill="#c3361d" stroke="#7e1f0f" stroke-width="1"/><circle r="8.5" fill="none" stroke="#f0b8a8" stroke-width="1" opacity=".7"/><text y="4.5" text-anchor="middle" font-size="12" font-weight="700" fill="#f6ecd0">' + tw.n[0] + '</text>';
+    } else {
+      s += '<circle r="8" fill="' + (adj ? '#f6ecd0' : '#e2d2a8') + '" stroke="#2a1a0f" stroke-width="' + (adj ? 2.2 : 1.4) + '"/><rect x="-3.5" y="-3" width="7" height="6" fill="' + (tw.w ? '#8c6a22' : '#2a1a0f') + '"/><path d="M-4.5 -3 L0 -7 L4.5 -3Z" fill="#c3361d"/>';
+    }
+    const ty = tw.y > 230 ? -17 : 23;
+    s += '<text y="' + ty + '" text-anchor="middle" font-size="12.5" font-weight="700" fill="#2a1a0f" stroke="#f3e6c4" stroke-width="3.5" paint-order="stroke">' + tw.n + '</text>';
+    const ev = S.ev.filter(e => e.t === i);
+    if (ev.length) s += '<g transform="translate(13,-12)"><circle r="6.5" fill="' + (ev.some(e => e.k === 'fest') ? '#d8af52' : '#6d2d5b') + '" stroke="#2a1a0f" stroke-width=".8"/><text y="3" text-anchor="middle" font-size="8.5" font-weight="700" fill="#2a1a0f">' + ev.length + '</text></g>';
+    s += '</g>';
+  });
+  s += '</svg>';
+  let h = '<div class="page"><h2>The Vale Roads<span class="sub">tap a town to plan a journey</span></h2>' + s;
+  h += '<div class="dests">';
+  nb.forEach(([t, r]) => {
+    const R = ROADS[r], cl = closed(r), bn = bandits(r);
+    h += '<button class="btn' + (S.dest === t ? ' sel' : cl ? ' lapis' : bn ? ' verm' : '') + '" data-act="dest" data-v="' + t + '">' + TOWNS[t].n +
+      '<small>' + R[2] + ' day' + (R[2] > 1 ? 's' : '') + ' · toll ' + R[3] + (cl ? ' · storm!' : bn ? ' · bandits!' : '') + '</small></button>';
+  });
+  h += '</div>';
+  if (S.dest >= 0) h += travelCard(S.dest);
+  h += '</div>';
+  $('secMap').innerHTML = h;
+}
+
+function travelCard(d){
+  const tw = TOWNS[d], ti = tripInfo(d);
+  let h = '<div class="card"><h3>' + tw.n + '</h3><p><i>' + tw.t + '</i></p>';
+  // what you remember of that town
+  const known = []; for (let g = 0; g < G; g++){ const m = S.mem[d][g]; if (m) known.push([g, m]); }
+  if (known.length){
+    known.sort((a, b) => (b[1].s / GOODS[b[0]].b) - (a[1].s / GOODS[a[0]].b));
+    h += '<p>You recall them paying: ' + known.slice(0, 4).map(([g, m]) => '<b>' + GOODS[g].n + ' ' + m.s + '</b> <small>(' + (S.day - m.d) + 'd)</small>').join(', ') + '</p>';
+  } else h += '<p>You have never traded there. Its prices are a mystery.</p>';
+  const rt = route(S.town, d);
+  if (!rt){ h += '<p class="warn">Storms have closed every road there for now.</p></div>'; return h; }
+  const hop = rt.path[1], multi = rt.path.length > 2;
+  const leg = tripInfo(hop);
+  if (multi){
+    h += '<p class="route">Route: ' + rt.path.map(x => TOWNS[x].n).join(' → ') + '</p><p>' + rt.days + ' days in all · tolls ' + rt.toll + ' · arrive about day ' + (S.day + rt.days) + '</p>' +
+      '<p><i>First leg to ' + TOWNS[hop].n + ':</i></p>';
+    if (S.day + rt.days > DAYS) h += '<p class="warn">The whole journey ends after day ' + DAYS + '.</p>';
+  }
+  return h + legHtml(leg, TOWNS[hop].n, multi);
+}
+function legHtml(ti, name, multi){
+  let h = '';
+  const cost = ti.toll + ti.up + (ti.ban && S.guards ? ti.guard : 0);
+  h += '<p>' + ti.days + ' day' + (ti.days > 1 ? 's' : '') + ' on the road · toll ' + ti.toll + ' · upkeep ' + ti.up + ' · arrive day ' + ti.arrive + '</p>';
+  if (ti.ban) h += '<p class="warn">Bandits on this road! Unguarded carts are often robbed.</p><label class="toggle"><input type="checkbox" data-act="guards"' + (S.guards ? ' checked' : '') + '> Hire guards for ' + ti.guard + ' coins</label>';
+  let dis = '';
+  if (S.over) dis = 'The ledger is closed.';
+  else if (ti.arrive > DAYS) dis = 'You would arrive after day ' + DAYS + ', when the guild closes your ledger.';
+  if (dis) h += '<p class="warn">' + dis + '</p>';
+  h += '<button class="btn gold" style="width:100%;margin-top:4px" data-act="go"' + (dis ? ' disabled' : '') + '>Set out for ' + name + (multi ? ' (first leg)' : '') + ' · ' + coin(cost) + '</button></div>';
+  return h;
+}
+
+function renderLedger(){
+  let h = '<div class="page"><h2>Crier &amp; Rumours</h2><ul class="news">';
+  S.news.forEach(n => { h += '<li class="' + n.k + '"><small>day ' + n.d + '</small>' + n.txt + '</li>'; });
+  h += '</ul></div>';
+  h += '<div class="page"><h2>Remembered Prices<span class="sub">buy / sell</span></h2><table class="mem"><thead><tr><th></th>';
+  for (let g = 0; g < G; g++) h += '<th title="' + GOODS[g].n + '"><span class="dot" style="background:' + GOODS[g].c + '"></span><br>' + GOODS[g].n.slice(0, 4) + '</th>';
+  h += '</tr></thead><tbody>';
+  for (let t = 0; t < T; t++){
+    let newest = -1; for (let g = 0; g < G; g++) if (S.mem[t][g]) newest = Math.max(newest, S.mem[t][g].d);
+    h += '<tr class="' + (t === S.town ? 'here' : '') + '"><td>' + TOWNS[t].a + '<span class="age">' + (t === S.town ? 'here' : newest < 0 ? '—' : (S.day - newest) + 'd ago') + '</span></td>';
+    for (let g = 0; g < G; g++){
+      const m = S.mem[t][g];
+      h += m ? '<td class="' + (S.day - m.d > 6 ? 'stale' : '') + '">' + m.b + '<span>' + m.s + '</span></td>' : '<td style="opacity:.4">?</td>';
+    }
+    h += '</tr>';
+  }
+  h += '</tbody></table><p class="hint">Faded figures are over a week old. Rumours update single goods.</p>';
+  h += '<div class="acts"><button class="btn ' + (retireArm ? 'verm' : 'ghost') + '" data-act="retire"' + (S.over ? ' disabled' : '') + '>' + (retireArm ? 'Tap again to retire now' : 'Retire early') + '</button>' +
+       '<button class="btn ghost" data-act="menu">Title page</button></div>';
+  h += '<p class="hint">Seed #' + S.seed + ' · ' + S.stats.trades + ' trades · realised profit ' + fmt(S.stats.profit) + '</p></div>';
+  $('secLedger').innerHTML = h;
+}
+
+function render(){ if (!S) return; renderTop(); renderMarket(); renderMap(); renderLedger(); }
+
+// ---------- overlays ----------
+function seal(){ return '<svg width="64" height="64" viewBox="-32 -32 64 64" aria-hidden="true"><polygon points="' + Array.from({length:22}, (_, k) => { const a = k / 22 * Math.PI * 2, r = k % 2 ? 26 : 30; return (Math.cos(a) * r).toFixed(1) + ',' + (Math.sin(a) * r).toFixed(1); }).join(' ') + '" fill="#c3361d" stroke="#7e1f0f"/><circle r="19" fill="none" stroke="#f0b8a8" stroke-width="1.5" opacity=".7"/><text y="8" text-anchor="middle" font-size="24" font-weight="700" fill="#f6ecd0" font-family="Georgia,serif">M</text></svg>'; }
+function showStart(){
+  const raw = fetchK(SAVE); let can = false;
+  if (raw){ try { const o = JSON.parse(raw); can = o && o.v === 1 && !o.over; } catch (e) {} }
+  const best = getBest();
+  $('overlay').innerHTML = '<div class="page modal">' + seal() + '<h1>Merchant\'s Ledger</h1>' +
+    '<p>Sixty days, six towns, one cart and 200 coins. Buy goods where they are made, haul them along the roads, sell where they are wanted.</p>' +
+    '<p style="font-size:14px;color:var(--ink2)">Prices drift and react to your trades; distant prices you remember go stale. Mind storms, festivals and bandits.</p>' +
+    (best ? '<p>Best ledger: <b>' + fmt(best) + '</b> coins · <i>' + rankOf(best) + '</i></p>' : '') +
+    (can ? '<button class="btn gold" data-act="cont">Continue your venture</button>' : '') +
+    '<button class="btn' + (can ? '' : ' gold') + '" data-act="new">Begin a new venture</button></div>';
+  $('overlay').classList.add('on');
+}
+function endChart(){
+  const pts = (S.wh || []).slice(); if (pts.length < 2) return '';
+  pts.push({d:S.day, w:S.final});
+  const W = 320, H = 110, P = 22, lo = Math.min(0, ...pts.map(p => p.w)), hi = Math.max(250, ...pts.map(p => p.w));
+  const x = d => P + (d - 1) / (DAYS - 1) * (W - P - 8), y = v => H - 16 - (v - lo) / (hi - lo) * (H - 28);
+  const line = pts.map(p => x(p.d).toFixed(1) + ',' + y(p.w).toFixed(1)).join(' ');
+  return '<svg class="endchart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Net worth by day">' +
+    '<line x1="' + P + '" x2="' + (W - 8) + '" y1="' + y(200).toFixed(1) + '" y2="' + y(200).toFixed(1) + '" stroke="#8c6a22" stroke-dasharray="3 3"/>' +
+    '<text x="' + (W - 8) + '" y="' + (y(200) - 4).toFixed(1) + '" text-anchor="end" font-size="10" fill="#5a4330">start 200</text>' +
+    '<polyline points="' + line + '" fill="none" stroke="#c3361d" stroke-width="2.2" stroke-linejoin="round"/>' +
+    '<text x="' + P + '" y="' + (H - 3) + '" font-size="10" fill="#5a4330">day 1</text><text x="' + (W - 8) + '" y="' + (H - 3) + '" text-anchor="end" font-size="10" fill="#5a4330">day ' + S.day + '</text>' +
+    '<text x="4" y="12" font-size="10" fill="#5a4330">' + fmt(hi) + '</text>' + (lo < 0 ? '<text x="4" y="' + (H - 18) + '" font-size="10" fill="#8e2412">' + fmt(lo) + '</text>' : '') + '</svg>';
+}
+function showEnd(){
+  const fin = S.final, best = Math.max(getBest(), fin);
+  $('overlay').innerHTML = '<div class="page modal">' + seal() + '<h1>The Ledger Closes</h1>' +
+    '<p>Day ' + S.day + ' · the guild tallies your worth</p><div class="big">' + coin(fin) + '</div>' +
+    '<div class="rank">' + rankOf(fin) + '</div>' +
+    (S.newBest ? '<p style="color:var(--verm2);font-weight:700">A new best ledger!</p>' : '<p>Best ledger: ' + fmt(best) + '</p>') +
+    endChart() +
+    (S.stats.best && S.stats.best.p > 0 ? '<p style="font-size:14px">Best sale: ' + S.stats.best.n + ' ' + GOODS[S.stats.best.g].n.toLowerCase() + ' at ' + TOWNS[S.stats.best.t].n + ' for <b>+' + fmt(S.stats.best.p) + '</b></p>' : '') +
+    '<p style="font-size:14px;color:var(--ink2)">' + S.stats.trades + ' trades · ' + (fin - 200 >= 0 ? 'grew your purse by ' + fmt(fin - 200) : 'lost ' + fmt(200 - fin)) + ' · robbed ' + S.stats.robbed + '×</p>' +
+    '<button class="btn gold" data-act="new">Begin a new venture</button><button class="btn ghost" data-act="hide">Look over the ledger</button></div>';
+  $('overlay').classList.add('on');
+}
+
+// ---------- input ----------
+function act(a, v){
+  if (a === 'new'){ newGame((Date.now() ^ (Math.random() * 1e9)) >>> 0); tab = 'market'; why = ''; retireArm = false; save(); $('overlay').classList.remove('on'); render(); return; }
+  if (a === 'cont'){ try { S = JSON.parse(fetchK(SAVE)); } catch (e) { S = null; } if (!S){ act('new'); return; }
+    S.wh = S.wh || []; S.nc = S.nc || 0; S.trip = S.trip || null; if (S.stats.best === undefined) S.stats.best = null;
+    $('overlay').classList.remove('on'); render(); return; }
+  if (a === 'hide'){ $('overlay').classList.remove('on'); return; }
+  if (a === 'menu'){ save(); showStart(); return; }
+  if (!S) return;
+  if (a !== 'retire') retireArm = false;
+  if (['buy','sell','rest','upg','go','dismiss'].includes(a)) S.trip = null;
+  if (a === 'tab'){ tab = v; why = ''; }
+  else if (a === 'sel'){ const g = +v; if (S.sel !== g){ S.sel = g; S.qty = 1; } why = ''; }
+  else if (a === 'q'){ S.qty = Math.max(1, Math.min(999, S.qty + (+v))); why = ''; }
+  else if (a === 'qmax'){ const m = maxBuy(S.sel); S.qty = Math.max(1, m); why = m ? '' : (load() >= cap() ? 'Your cart is full.' : 'You cannot afford even one.'); }
+  else if (a === 'qall'){ S.qty = Math.max(1, S.cargo[S.sel]); why = S.cargo[S.sel] ? '' : 'You carry no ' + GOODS[S.sel].n.toLowerCase() + '.'; }
+  else if (a === 'buy'){ if (buy(S.sel, S.qty)) S.qty = 1; }
+  else if (a === 'sell'){ if (sell(S.sel, S.qty)) S.qty = 1; }
+  else if (a === 'dest'){ const d = +v; if (d === S.town) S.dest = -1; else { S.dest = d; S.guards = false; } }
+  else if (a === 'dismiss'){ /* trip report cleared above */ }
+  else if (a === 'guards'){ S.guards = !S.guards; }
+  else if (a === 'go'){
+    const fin = S.dest, rt = fin >= 0 ? route(S.town, fin) : null;
+    if (rt && travel(rt.path[1])){ tab = 'market'; if (S.town !== fin) S.dest = fin; }
+  }
+  else if (a === 'rest'){ rest(); }
+  else if (a === 'upg'){ upgrade(); }
+  else if (a === 'close'){ closeLedger(); render(); showEnd(); return; }
+  else if (a === 'retire'){ if (!retireArm){ retireArm = true; } else { retireArm = false; closeLedger(); render(); showEnd(); return; } }
+  save(); render();
+}
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]'); if (!el || el.disabled) return;
+  if (el.tagName === 'INPUT') return;
+  act(el.dataset.act, el.dataset.v);
+});
+document.addEventListener('keydown', e => {
+  if (!S || S.over || $('overlay').classList.contains('on') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+  const k = e.key.toLowerCase(), step = e.shiftKey ? 5 : 1;
+  const map = {arrowup:['sel', String((S.sel + G - 1) % G)], arrowdown:['sel', String((S.sel + 1) % G)], arrowleft:['q', String(-step)], arrowright:['q', String(step)],
+    '+':['q', '1'], '=':['q', '1'], '-':['q', '-1'], b:['buy'], s:['sell'], m:['qmax'], a:['qall'], r:['rest']};
+  const m = map[k]; if (!m) return;
+  e.preventDefault(); act(m[0], m[1]);
+});
+document.addEventListener('change', e => { const el = e.target; if (el.dataset && el.dataset.act === 'guards'){ S.guards = el.checked; save(); render(); } });
+
+buildDeco();
+showStart();
+})();
+</script>
+</body>
+</html>

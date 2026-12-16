@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chain Reaction — Firefly Hollow</title>
+<meta name="claude:search" content="Chain Reaction is a one-tap cascade puzzle game set in a moonlit forest hollow full of drifting fireflies. Each night you get a single spark: ignite one firefly and its radial sparks wake its neighbours, which burst and wake more in a glowing chain. Wake enough of the swarm to clear the level while armored amber beetles need two hits and violet moon crystals bend sparks into long fans. Warm bioluminescent particles, combo pop-ups and screen shake make big chains feel explosive.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#0b0716;color:#f6ecd0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#wrap{position:fixed;inset:0;overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
+#hud{position:absolute;top:0;left:0;right:0;display:flex;align-items:flex-start;justify-content:space-between;gap:6px;padding:8px 10px;pointer-events:none}
+.pill{background:rgba(22,12,36,.6);border:1px solid rgba(255,222,150,.2);border-radius:14px;padding:5px 10px;font-size:12px;letter-spacing:.05em;line-height:1.25;white-space:nowrap;box-shadow:0 2px 14px rgba(0,0,0,.25)}
+.pill b{color:#ffe08a;font-size:15px;font-weight:700}
+.lbl{opacity:.65;font-size:10px;text-transform:uppercase;letter-spacing:.12em}
+#mid{text-align:center;min-width:110px}
+#bar{position:relative;height:5px;border-radius:3px;background:rgba(255,255,255,.1);margin-top:4px;overflow:visible}
+#fill{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:3px;background:linear-gradient(90deg,#9ee86a,#ffe07a);transition:width .15s}
+#mark,#mark2,#mark3{position:absolute;top:-3px;width:2px;height:11px;background:#fff;border-radius:1px;box-shadow:0 0 6px #fff}
+#mark2,#mark3{background:#ffd36a;box-shadow:0 0 6px #ffd36a;opacity:.8}
+#need{opacity:.6;font-size:10px;letter-spacing:.08em;margin-left:4px}
+#mid.met #count{color:#bfff8a;text-shadow:0 0 10px rgba(190,255,130,.8)}
+#right{display:flex;gap:6px;align-items:flex-start}
+.ib{pointer-events:auto;width:44px;height:40px;border-radius:14px;border:1px solid rgba(255,222,150,.25);background:rgba(22,12,36,.6);color:#f6ecd0;font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
+.ib:hover{background:rgba(60,34,80,.8)}
+.overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,rgba(12,6,24,.35),rgba(6,3,14,.78));padding:16px;box-sizing:border-box}
+.card{text-align:center;max-width:min(92vw,430px);padding:22px 24px 20px;border-radius:20px;background:linear-gradient(170deg,rgba(44,24,70,.9),rgba(16,28,30,.9));border:1px solid rgba(255,222,150,.25);box-shadow:0 10px 50px rgba(0,0,0,.5),0 0 60px rgba(255,210,110,.08) inset}
+h1{margin:0;font-size:clamp(34px,9vw,54px);letter-spacing:.04em;color:#ffe9a8;text-shadow:0 0 18px rgba(255,210,100,.65),0 0 40px rgba(190,255,120,.35);font-weight:800;line-height:1}
+h2{margin:0 0 6px;font-size:clamp(24px,6.5vw,34px);color:#ffe9a8;text-shadow:0 0 16px rgba(255,210,100,.6)}
+.sub{margin:6px 0 14px;font-size:13px;letter-spacing:.35em;text-transform:uppercase;color:#bff59a;opacity:.85}
+p{margin:8px 0;font-size:14px;line-height:1.45;opacity:.92}
+.small{font-size:12px;opacity:.6}
+.stats{display:flex;justify-content:center;gap:18px;margin:12px 0 6px}
+.stats div{font-size:11px;text-transform:uppercase;letter-spacing:.12em;opacity:.85}
+.stats b{display:block;font-size:22px;color:#ffe08a;letter-spacing:0;margin-top:2px}
+.btns{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:14px}
+button.big{pointer-events:auto;cursor:pointer;font:inherit;font-weight:700;font-size:16px;letter-spacing:.05em;padding:11px 22px;border-radius:24px;border:0;color:#2a1400;background:linear-gradient(180deg,#ffe9a0,#f6b74a);box-shadow:0 0 22px rgba(255,200,90,.45)}
+button.big:hover{filter:brightness(1.08)}
+button.ghost{pointer-events:auto;cursor:pointer;font:inherit;font-size:14px;padding:10px 18px;border-radius:24px;background:transparent;color:#f6ecd0;border:1px solid rgba(255,222,150,.35)}
+.stars{font-size:30px;letter-spacing:6px;margin:4px 0 2px;color:rgba(255,255,255,.16)}
+.stars .on{color:#ffd36a;text-shadow:0 0 14px rgba(255,200,90,.8)}
+#nights{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:14px auto 0;max-width:330px}
+.nb{pointer-events:auto;cursor:pointer;font:inherit;width:48px;height:48px;border-radius:12px;border:1px solid rgba(255,222,150,.28);background:rgba(22,12,36,.55);color:#f6ecd0;padding:2px 0 0;line-height:1.05;font-size:15px;font-weight:700}
+.nb:hover{background:rgba(70,40,95,.85)}
+.nb i{display:block;font-style:normal;font-size:10px;letter-spacing:1px;color:rgba(255,255,255,.2);margin-top:3px}
+.nb i b{color:#ffd36a;font-weight:400}
+.nb.cur{border-color:#ffe08a;box-shadow:0 0 12px rgba(255,210,110,.45)}
+.nb:disabled{opacity:.28;cursor:default}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c"></canvas>
+  <div id="hud" class="hidden">
+    <div class="pill"><span class="lbl">Night</span> <b id="lv">1</b><br><span class="lbl">Score</span> <b id="sc">0</b></div>
+    <div class="pill" id="mid"><span class="lbl">Woken</span> <b id="count">0 / 0</b><span id="need"></span><div id="bar"><div id="fill"></div><div id="mark"></div><div id="mark2"></div><div id="mark3"></div></div></div>
+    <div id="right">
+      <button class="ib" id="bPause" title="Pause (P)" aria-label="Pause">&#10074;&#10074;</button>
+      <button class="ib" id="bMute" title="Mute (M)" aria-label="Mute">&#9835;</button>
+    </div>
+  </div>
+  <div id="ovTitle" class="overlay">
+    <div class="card">
+      <h1>Chain Reaction</h1>
+      <div class="sub">Firefly Hollow</div>
+      <p>You get <b>one spark</b> per night. Ignite a firefly &mdash; its sparks wake the neighbours, and theirs wake more.</p>
+      <p>Wake enough of the swarm to clear the night.</p>
+      <div class="btns"><button class="big" id="bPlay">Play</button></div>
+      <div id="nights" class="hidden"></div>
+      <p class="small" id="tBest" style="margin-top:14px"></p>
+      <p class="small" id="tHelp">Hold &amp; drag to aim, release to ignite &middot; Arrows + Space &middot; P pause &middot; M mute</p>
+    </div>
+  </div>
+  <div id="ovResult" class="overlay hidden">
+    <div class="card">
+      <h2 id="rTitle">Night cleared</h2>
+      <div class="stars" id="rStars"></div>
+      <p id="rLine"></p>
+      <div class="stats"><div>Woken<b id="rPop">0</b></div><div>Bonus<b id="rBonus">0</b></div><div>Score<b id="rScore">0</b></div></div>
+      <p class="small" id="rChain"></p>
+      <p class="small" id="rBest"></p>
+      <div class="btns"><button class="big" id="bNext">Next night</button><button class="big" id="bRetry">Try again</button><button class="ghost" id="bReplay">Replay</button><button class="ghost" id="bMenu">Menu</button></div>
+    </div>
+  </div>
+  <div id="ovPause" class="overlay hidden">
+    <div class="card"><h2>Paused</h2><p>The hollow holds its breath.</p><div class="btns"><button class="big" id="bResume">Resume</button><button class="ghost" id="bMenu2">Menu</button></div></div>
+  </div>
+</div>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const wrap = $('wrap'), cv = $('c'), ctx = cv.getContext('2d');
+const bg = document.createElement('canvas'), bgx = bg.getContext('2d');
+const TAU = Math.PI * 2, BOX = [660, 460], SPEED = 330, HUD_PX = 62;
+const rand = (a, b) => a + Math.random() * (b - a);
+// seeded layouts: each night is the same field every time, so a retry is a puzzle, not a re-roll
+function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const SEEDS = [67, 67, 76, 80, 12, 76, 3, 17, 55, 78, 58, 71]; // picked by simulation: clear rate falls ~65% -> ~20% for a random tap, three stars reachable on every night
+let seedOverride = null;
+let tries = 0; // endless nights deal a fresh field on each try (their layouts are not hand-checked)
+const seedFor = i => seedOverride != null ? seedOverride : i < SEEDS.length ? SEEDS[i] : 7919 * i + 101 + 4099 * tries;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const spin = () => portrait ? Math.PI / 2 - aimRot : aimRot; // mirrored with the field on portrait screens
+
+// ---------- storage ----------
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+let best = store.get('cr_best', 0) | 0;
+let maxLvl = store.get('cr_maxlvl', 0) | 0;
+let muted = !!store.get('cr_muted', false);
+let stars = store.get('cr_stars', []); if (!Array.isArray(stars)) stars = [];
+
+// ---------- audio ----------
+let actx = null, lastSnd = 0;
+function ensureAudio() {
+  if (muted) return;
+  try {
+    if (!actx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) actx = new AC(); }
+    if (actx && actx.state === 'suspended') actx.resume();
+  } catch (e) { actx = null; }
+}
+function tone(freq, dur, type, vol, slide) {
+  if (!actx || muted) return;
+  try {
+    const t = actx.currentTime, o = actx.createOscillator(), g = actx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(freq * slide, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + dur + 0.03);
+  } catch (e) {}
+}
+const SCALE = [0, 2, 4, 7, 9];
+function popSound(i, kind) {
+  const now = performance.now(); if (now - lastSnd < 28) return; lastSnd = now;
+  const step = Math.min(i, 24), f = 392 * Math.pow(2, (SCALE[step % 5] + 12 * Math.floor(step / 5)) / 12 * 0.6);
+  if (kind === 2) { tone(f * 1.5, 0.35, 'triangle', 0.07, 1.5); tone(f * 2.25, 0.3, 'sine', 0.05); }
+  else tone(f, 0.16, kind === 1 ? 'square' : 'triangle', kind === 1 ? 0.035 : 0.08, 0.7);
+}
+
+// ---------- levels ----------
+const LEVELS = [
+  { n: 30, t: .40, k: 8, rg: 150, a: 0, p: 0, note: 'Hold to aim, release to ignite. Sparks wake the neighbours.' },
+  { n: 34, t: .50, k: 8, rg: 140, a: 0, p: 0, note: 'The spark lines turn slowly. Time your release.' },
+  { n: 38, t: .55, k: 6, rg: 140, a: 0, p: 0, note: 'Six sparks per firefly now.' },
+  { n: 38, t: .55, k: 6, rg: 140, a: 6, p: 0, note: 'Amber beetles wear shells: two sparks to wake them.' },
+  { n: 40, t: .60, k: 6, rg: 150, a: 10, p: 0, note: 'More shells in the grass.' },
+  { n: 36, t: .55, k: 6, rg: 150, a: 4, p: 3, note: 'Moon crystals bend a spark into a long, focused fan.' },
+  { n: 36, t: .60, k: 5, rg: 180, a: 8, p: 3, note: 'Five sparks per firefly.' },
+  { n: 34, t: .62, k: 5, rg: 190, a: 8, p: 4, note: '' },
+  { n: 32, t: .65, k: 5, rg: 215, a: 8, p: 4, note: '' },
+  { n: 30, t: .65, k: 4, rg: 290, a: 6, p: 5, note: 'Four sparks. Fewer lights, higher stakes.' },
+  { n: 28, t: .68, k: 4, rg: 300, a: 7, p: 5, note: '' },
+  { n: 26, t: .68, k: 4, rg: 320, a: 7, p: 6, note: 'The last night of the hollow.' }
+];
+function levelSpec(i) {
+  if (i < LEVELS.length) return LEVELS[i];
+  const k = i - LEVELS.length + 1;
+  return { n: 26, t: Math.min(.7, .6 + .01 * k), k: 4, rg: 330, a: Math.min(10, 6 + (k >> 1)), p: 6,
+    note: k === 1 ? 'Endless night: a new field every try. How deep can you go?' : '' };
+}
+
+// ---------- state ----------
+// the play box is a fixed 660x460 field (turned 90 degrees on portrait screens) scaled to fit,
+// so every night has the same geometry, and the same difficulty, on any screen
+let W = 1, H = 1, DPR = 1, S = 1, LW = BOX[0], LH = BOX[1], OX = 0, OY = 0, portrait = false;
+let phase = 'title', paused = false, T = 0, LT = 0, maxDepth = 0;
+let level = 0, spec = LEVELS[0], score = 0, levelStartScore = 0;
+let orbs = [], shards = [], parts = [], rings = [], pops = [];
+let popped = 0, needed = 1, total = 1, need2 = 1, need3 = 1, metAnnounced = false;
+let settleT = 0, lockT = 0, bannerT = 0, shake = 0, flash = 0, aimRot = 0;
+let recent = [];
+const aim = { x: 350, y: 260, on: false };
+const keys = {};
+let pressId = null;
+const FLY = [[214, 255, 120], [255, 214, 96], [150, 255, 205]];
+const BEETLE = [255, 150, 60], PRISM = [196, 160, 255];
+
+const ORB_R = 12;
+
+// ---------- sprites ----------
+const glowCache = {};
+function glow(c) {
+  const key = c.join(',');
+  if (glowCache[key]) return glowCache[key];
+  const g = document.createElement('canvas'); g.width = g.height = 128;
+  const x = g.getContext('2d'), gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, `rgba(${key},0.95)`); gr.addColorStop(0.18, `rgba(${key},0.55)`);
+  gr.addColorStop(0.45, `rgba(${key},0.16)`); gr.addColorStop(1, `rgba(${key},0)`);
+  x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
+  return (glowCache[key] = g);
+}
+function drawGlow(c, x, y, size, a) {
+  ctx.globalAlpha = a; ctx.drawImage(glow(c), x - size / 2, y - size / 2, size, size); ctx.globalAlpha = 1;
+}
+
+// ---------- background ----------
+const motes = [];
+for (let i = 0; i < 46; i++) motes.push({ x: Math.random(), y: Math.random(), s: rand(0.6, 1.8), v: rand(4, 14), ph: rand(0, TAU) });
+function drawBg() {
+  bg.width = cv.width; bg.height = cv.height;
+  const b = bgx; b.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const g = b.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#0d0822'); g.addColorStop(0.45, '#22123c'); g.addColorStop(0.8, '#14263a'); g.addColorStop(1, '#0a1f1a');
+  b.fillStyle = g; b.fillRect(0, 0, W, H);
+  for (let i = 0; i < Math.round(W * H / 5000); i++) {
+    const y = Math.pow(Math.random(), 1.6) * H * 0.7;
+    b.fillStyle = `rgba(255,245,220,${rand(0.15, 0.7) * (1 - y / H)})`;
+    b.fillRect(Math.random() * W, y, rand(0.6, 1.6), rand(0.6, 1.6));
+  }
+  const mx = W * 0.8, my = Math.max(70, H * 0.17), mr = Math.max(16, Math.min(W, H) * 0.045);
+  const mg = b.createRadialGradient(mx, my, mr * 0.5, mx, my, mr * 6);
+  mg.addColorStop(0, 'rgba(255,240,200,0.25)'); mg.addColorStop(1, 'rgba(255,240,200,0)');
+  b.fillStyle = mg; b.fillRect(mx - mr * 6, my - mr * 6, mr * 12, mr * 12);
+  b.fillStyle = '#fff3d2'; b.beginPath(); b.arc(mx, my, mr, 0, TAU); b.fill();
+  b.fillStyle = '#21123a'; b.beginPath(); b.arc(mx + mr * 0.45, my - mr * 0.2, mr * 0.9, 0, TAU); b.fill();
+  // mist band
+  const fog = b.createLinearGradient(0, H * 0.55, 0, H);
+  fog.addColorStop(0, 'rgba(120,180,170,0)'); fog.addColorStop(0.6, 'rgba(120,190,160,0.08)'); fog.addColorStop(1, 'rgba(40,80,60,0.15)');
+  b.fillStyle = fog; b.fillRect(0, H * 0.55, W, H * 0.45);
+  // tree silhouettes
+  const tree = (x, base, h, w, col) => {
+    b.fillStyle = col; b.beginPath(); b.moveTo(x - w * 0.08, base); b.lineTo(x - w * 0.06, base - h * 0.35);
+    for (let i = 0; i <= 6; i++) { const t = i / 6, yy = base - h * (0.25 + t * 0.75), ww = w * (1 - t) * 0.5;
+      b.lineTo(x - ww, yy + h * 0.06); b.lineTo(x - ww * 0.35, yy); }
+    b.lineTo(x, base - h);
+    for (let i = 6; i >= 0; i--) { const t = i / 6, yy = base - h * (0.25 + t * 0.75), ww = w * (1 - t) * 0.5;
+      b.lineTo(x + ww * 0.35, yy); b.lineTo(x + ww, yy + h * 0.06); }
+    b.lineTo(x + w * 0.06, base - h * 0.35); b.lineTo(x + w * 0.08, base); b.fill();
+  };
+  const u = Math.min(W, H);
+  for (let i = 0; i < 7; i++) tree(i * W / 6 + rand(-20, 20), H, u * rand(0.3, 0.5), u * rand(0.12, 0.2), '#130b22');
+  tree(-u * 0.02, H, u * 0.75, u * 0.32, '#08050f'); tree(W + u * 0.03, H, u * 0.85, u * 0.34, '#08050f');
+  b.fillStyle = '#06030b'; b.beginPath(); b.moveTo(0, H);
+  for (let x = 0; x <= W; x += 6) b.lineTo(x, H - 10 - Math.abs(Math.sin(x * 0.9)) * 14 - Math.sin(x * 0.02) * 4);
+  b.lineTo(W, H); b.fill();
+}
+
+// ---------- sizing ----------
+const fitScale = p => Math.min((W - 24) / (p ? BOX[1] : BOX[0]), (H - HUD_PX - 24) / (p ? BOX[0] : BOX[1]));
+function fit() {
+  LW = portrait ? BOX[1] : BOX[0]; LH = portrait ? BOX[0] : BOX[1];
+  S = Math.max(0.05, fitScale(portrait));
+  OX = (W - LW * S) / 2; OY = HUD_PX + 8 + (H - HUD_PX - 24 - LH * S) / 2;
+}
+function resize() {
+  const r = wrap.getBoundingClientRect();
+  W = Math.max(1, r.width); H = Math.max(1, r.height);
+  DPR = Math.min(window.devicePixelRatio || 1, 2.5);
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  fit();
+  drawBg();
+}
+
+// ---------- level setup ----------
+function buildLevel(i) {
+  spec = levelSpec(i);
+  orbs = []; shards = []; parts = []; rings = []; pops = []; recent = [];
+  const rng = mulberry(seedFor(i)), rr = (a, b) => a + rng() * (b - a);
+  portrait = fitScale(true) > fitScale(false); fit();
+  const x0 = 8, x1 = BOX[0] - 8, y0 = 8, y1 = BOX[1] - 8;
+  const md = 0.62 * Math.sqrt((x1 - x0) * (y1 - y0) / spec.n);
+  const types = [];
+  for (let j = 0; j < spec.n; j++) types.push(j < spec.p ? 2 : j < spec.p + spec.a ? 1 : 0);
+  for (let j = 0; j < spec.n; j++) {
+    let x, y, ok = false, tries = 0, d = md;
+    while (!ok) {
+      x = rr(x0, x1); y = rr(y0, y1); ok = true;
+      for (const o of orbs) { const ox = portrait ? o.y : o.x, oy = portrait ? o.x : o.y; if ((ox - x) ** 2 + (oy - y) ** 2 < d * d) { ok = false; break; } }
+      if (++tries % 40 === 0) d *= 0.85;
+    }
+    let a = rr(0, TAU), sp = rr(5, 14), a0 = rr(0, TAU);
+    if (portrait) { [x, y] = [y, x]; a = Math.PI / 2 - a; a0 = Math.PI / 2 - a0; } // mirror across the diagonal: distances unchanged
+    orbs.push({ x, y, px: x, py: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, ph: rr(0, TAU), ang0: a0, r: types[j] === 2 ? ORB_R + 2 : ORB_R,
+      type: types[j], hp: types[j] === 1 ? 2 : 1, state: 0, fuse: 0, ang: 0, dir: null, depth: 0, hit: 0,
+      spawn: -j * 0.018, col: types[j] === 1 ? BEETLE : types[j] === 2 ? PRISM : FLY[j % 3] });
+  }
+  total = spec.n; needed = Math.ceil(spec.t * total); need3 = Math.max(needed + 2, Math.ceil(total * 0.9)); need2 = needed + Math.ceil((need3 - needed) / 2);
+  popped = 0; metAnnounced = false; maxDepth = 0; LT = 0;
+  updateHud();
+}
+function startLevel(i) {
+  if (i !== level) tries = 0;
+  level = i; levelStartScore = score;
+  buildLevel(i);
+  phase = 'aim'; lockT = 0.45; bannerT = 3.2; paused = false;
+  aim.x = LW / 2; aim.y = LH / 2;
+  if (i > maxLvl) { maxLvl = i; store.set('cr_maxlvl', maxLvl); }
+  show('hud'); hide('ovTitle'); hide('ovResult'); hide('ovPause');
+}
+
+// ---------- gameplay ----------
+function emit(x, y, src, count, range, off, col, spread, dir) {
+  for (let i = 0; i < count; i++) {
+    const a = dir == null ? off + i * TAU / count : dir + (i - (count - 1) / 2) * spread;
+    shards.push({ x, y, vx: Math.cos(a) * SPEED, vy: Math.sin(a) * SPEED, life: range / SPEED, max: range / SPEED, src, col });
+  }
+}
+function trigger(o, depth, dir, ang) {
+  if (depth > maxDepth) maxDepth = depth;
+  o.state = 1; o.fuse = depth === 0 ? 0.01 : 0.075; o.depth = depth; o.dir = dir; o.ang = ang;
+}
+function burstFx(x, y, col, n, power) {
+  for (let i = 0; i < n && parts.length < 700; i++) {
+    const a = rand(0, TAU), v = rand(30, 160) * power;
+    parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rand(0.4, 0.9), max: 0.9, col, s: rand(1.4, 3.2) });
+  }
+  rings.push({ x, y, r: 4, life: 0.45, max: 0.45, col, grow: 120 * power });
+}
+function pop(o) {
+  o.state = 2; popped++;
+  const mult = 1 + Math.floor(popped / 5);
+  score += 10 * mult;
+  recent.push(T);
+  const lit = o.col.map(c => Math.min(255, c + 60));
+  if (o.type === 2) {
+    if (o.dir == null) emit(o.px, o.py, o, 8, spec.rg * 1.5, o.ang, lit);
+    else emit(o.px, o.py, o, 5, spec.rg * 1.9, 0, lit, 0.22, o.dir);
+    burstFx(o.px, o.py, o.col, 26, 1.3);
+  } else {
+    emit(o.px, o.py, o, spec.k + (o.type === 1 ? 2 : 0), spec.rg, o.ang, lit);
+    burstFx(o.px, o.py, o.col, 16, 1);
+  }
+  popSound(popped, o.type);
+  if (popped % 5 === 0) {
+    const names = ['Chain', 'Cascade', 'Wildfire', 'Swarm', 'Starfall', 'Supernova'];
+    const nm = names[Math.min(names.length - 1, popped / 5 - 1)];
+    pops.push({ x: o.px, y: o.py - 18, text: `${nm} ×${mult}`, life: 1.3, max: 1.3, size: 15 + Math.min(14, mult * 2), col: mult > 4 ? '#ffb0f0' : '#ffe58a' });
+  }
+  if (!metAnnounced && popped >= needed) {
+    metAnnounced = true; flash = 0.5;
+    pops.push({ x: LW / 2, y: LH * 0.42, text: 'Night cleared!', life: 1.8, max: 1.8, size: 30, col: '#c8ff9a' });
+    tone(660, 0.5, 'sine', 0.06, 1.5); tone(990, 0.6, 'sine', 0.04, 1.33);
+  }
+  updateHud();
+}
+function snapOrb(x, y) {
+  let bestO = null, bd = (ORB_R + 18 / S) ** 2;
+  for (const o of orbs) {
+    if (o.state !== 0 || o.spawn < 1) continue;
+    const d = (o.px - x) ** 2 + (o.py - y) ** 2;
+    if (d < bd) { bd = d; bestO = o; }
+  }
+  return bestO;
+}
+function fire() {
+  if (phase !== 'aim' || lockT > 0) return;
+  phase = 'chain'; bannerT = Math.min(bannerT, 0.4);
+  const o = snapOrb(aim.x, aim.y);
+  const lit = [255, 250, 220];
+  if (o) {
+    if (o.type === 1) o.hp = 1;
+    trigger(o, 0, null, spin()); maxDepth = 0;
+  } else {
+    emit(aim.x, aim.y, null, spec.k, spec.rg, spin(), lit);
+    burstFx(aim.x, aim.y, lit, 18, 1);
+    tone(300, 0.25, 'sine', 0.08, 2);
+  }
+}
+function endLevel() {
+  phase = 'result';
+  const ok = popped >= needed, perfect = popped === total;
+  let bonus = 0;
+  if (ok) bonus = (popped - needed) * 25 + (perfect ? 500 : 0) + 50 * (level + 1);
+  score += bonus;
+  if (score > best) { best = score; store.set('cr_best', best); }
+  const st = !ok ? 0 : popped >= need3 ? 3 : popped >= need2 ? 2 : 1, prev = stars[level] | 0;
+  if (st > prev) { stars[level] = st; store.set('cr_stars', stars); }
+  $('rStars').innerHTML = [1, 2, 3].map(k => `<span class="${k <= st ? 'on' : ''}">\u2605</span>`).join('');
+  $('rTitle').textContent = ok ? (perfect ? 'Perfect hollow!' : 'Night cleared') : 'The glow faded';
+  const short = needed - popped;
+  $('rLine').textContent = ok ? (perfect ? 'Every last firefly woke. +500' : st === 3 ? `${total - popped} still asleep \u2014 wake every one for a perfect hollow` : st === 2 ? `${need3 - popped} more for \u2605\u2605\u2605` : `Wake ${need2} for \u2605\u2605 \u00b7 ${need3} for \u2605\u2605\u2605`)
+    : short <= 3 ? `So close \u2014 just ${short} short. Same field, try another spark.` : `You woke ${popped} of the ${needed} needed. The field stays the same \u2014 look for a denser cluster.`;
+  $('rChain').textContent = popped ? `Longest chain: ${maxDepth + 1} link${maxDepth ? 's' : ''}` + (prev && ok ? ` \u00b7 your best here: ${'\u2605'.repeat(Math.max(prev, st))}` : '') : '';
+  $('rPop').textContent = `${popped}/${total}`;
+  $('rBonus').textContent = ok ? '+' + bonus : '—';
+  $('rScore').textContent = score;
+  $('rBest').textContent = 'Best score: ' + best;
+  $('bNext').classList.toggle('hidden', !ok);
+  $('bRetry').classList.toggle('hidden', ok);
+  $('bReplay').classList.toggle('hidden', !ok || perfect);
+  show('ovResult');
+  if (ok) { tone(523, 0.3, 'triangle', 0.06); setTimeout(() => tone(784, 0.5, 'triangle', 0.06), 140); }
+  else tone(220, 0.6, 'sine', 0.07, 0.6);
+  updateHud();
+}
+
+// ---------- update ----------
+function update(dt) {
+  T += dt; LT += dt; aimRot = (LT * 0.45) % TAU;
+  if (lockT > 0) lockT -= dt;
+  if (bannerT > 0) bannerT -= dt;
+  const x0 = 0, x1 = LW, y0 = 0, y1 = LH;
+  for (const o of orbs) {
+    if (o.spawn < 1) o.spawn += dt * 1.8;
+    if (o.state === 2) continue;
+    o.x += o.vx * dt; o.y += o.vy * dt;
+    if (o.x < x0) { o.x = x0; o.vx = Math.abs(o.vx); } else if (o.x > x1) { o.x = x1; o.vx = -Math.abs(o.vx); }
+    if (o.y < y0) { o.y = y0; o.vy = Math.abs(o.vy); } else if (o.y > y1) { o.y = y1; o.vy = -Math.abs(o.vy); }
+    const b1 = Math.sin(LT * 0.9 + o.ph * 3) * 3, b2 = Math.sin(LT * 1.4 + o.ph) * 4;
+    o.px = o.x + (portrait ? b2 : b1); o.py = o.y + (portrait ? b1 : b2);
+    if (o.hit > 0) o.hit -= dt;
+    if (o.state === 1) { o.fuse -= dt; if (o.fuse <= 0) pop(o); }
+  }
+  // shards
+  for (let i = shards.length - 1; i >= 0; i--) {
+    const s = shards[i];
+    const steps = Math.max(1, Math.ceil(SPEED * dt / 7)), h = dt / steps;
+    let dead = false;
+    for (let k = 0; k < steps && !dead; k++) {
+      s.x += s.vx * h; s.y += s.vy * h; s.life -= h;
+      if (s.life <= 0) { dead = true; break; }
+      for (const o of orbs) {
+        if (o.state !== 0 || o === s.src || o.spawn < 1) continue;
+        const rr = o.r + 3, dx = o.px - s.x, dy = o.py - s.y;
+        if (dx * dx + dy * dy < rr * rr) {
+          dead = true;
+          if (o.type === 1 && o.hp > 1) {
+            o.hp--; o.hit = 0.3; burstFx(s.x, s.y, BEETLE, 8, 0.6);
+            tone(1200, 0.08, 'square', 0.03, 0.5);
+          } else trigger(o, s.src ? s.src.depth + 1 : 1, Math.atan2(s.vy, s.vx), o.ang0);
+          break;
+        }
+      }
+    }
+    if (dead) { if (s.life > 0) burstFx(s.x, s.y, s.col, 4, 0.4); shards.splice(i, 1); }
+  }
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i]; p.life -= dt;
+    if (p.life <= 0) { parts.splice(i, 1); continue; }
+    p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 1 - 2.5 * dt; p.vy = p.vy * (1 - 2.5 * dt) + 12 * dt;
+  }
+  for (let i = rings.length - 1; i >= 0; i--) { const r = rings[i]; r.life -= dt; r.r += r.grow * dt * (r.life / r.max + 0.2); if (r.life <= 0) rings.splice(i, 1); }
+  for (let i = pops.length - 1; i >= 0; i--) { const p = pops[i]; p.life -= dt; p.y -= 22 * dt; if (p.life <= 0) pops.splice(i, 1); }
+  // shake from dense cascades
+  while (recent.length && T - recent[0] > 0.6) recent.shift();
+  if (recent.length >= 4) shake = Math.max(shake, Math.min(9, (recent.length - 3) * 1.2));
+  shake *= Math.exp(-7 * dt); if (shake < 0.1) shake = 0;
+  if (flash > 0) flash -= dt;
+  // keyboard aim
+  if (phase === 'aim') {
+    const kx = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0);
+    const ky = (keys.ArrowDown || keys.KeyS ? 1 : 0) - (keys.ArrowUp || keys.KeyW ? 1 : 0);
+    if (kx || ky) { aim.on = true; aim.x = clamp(aim.x + kx * 260 * dt, 0, LW); aim.y = clamp(aim.y + ky * 260 * dt, 0, LH); }
+  }
+  if (phase === 'chain' && shards.length === 0 && !orbs.some(o => o.state === 1)) { phase = 'settle'; settleT = 0.9; }
+  if (phase === 'settle') { settleT -= dt; if (settleT <= 0) endLevel(); }
+}
+
+// ---------- render ----------
+function drawOrb(o) {
+  let a = clamp(o.spawn, 0, 1);
+  if (a <= 0) return;
+  const missed = o.state === 0 && (phase === 'settle' || phase === 'result');
+  if (missed) {
+    a *= 0.55;
+    const zt = (LT * 0.6 + o.ph) % 1;
+    ctx.globalAlpha = 0.75 * Math.sin(zt * Math.PI); ctx.fillStyle = '#d8e4ff';
+    ctx.font = `700 ${9 + zt * 5}px system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('z', o.px + 8 + zt * 6, o.py - 12 - zt * 12); ctx.globalAlpha = 1;
+  }
+  const x = o.px, y = o.py, r = o.r * (0.6 + 0.4 * a);
+  const fz = o.state === 1 ? 1.35 : 1, pulse = 0.85 + 0.15 * Math.sin(T * 3 + o.ph * 2);
+  ctx.globalCompositeOperation = 'lighter';
+  drawGlow(o.col, x, y, r * (o.type === 2 ? 5.5 : 4.6) * pulse * fz, a * (o.state === 1 ? 1 : 0.85));
+  ctx.globalCompositeOperation = 'source-over';
+  const c = o.col.join(',');
+  if (o.type === 0) {
+    const flap = Math.abs(Math.sin(T * 18 + o.ph * 5));
+    ctx.fillStyle = `rgba(225,235,255,${0.22 * a})`;
+    ctx.beginPath(); ctx.ellipse(x - r * 0.42, y - r * 0.5, r * 0.5, r * 0.22 * (0.4 + flap), -0.6, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(x + r * 0.42, y - r * 0.5, r * 0.5, r * 0.22 * (0.4 + flap), 0.6, 0, TAU); ctx.fill();
+    ctx.fillStyle = `rgba(${c},${a})`; ctx.beginPath(); ctx.arc(x, y, r * 0.62 * fz, 0, TAU); ctx.fill();
+    ctx.fillStyle = `rgba(255,255,236,${a})`; ctx.beginPath(); ctx.arc(x, y, r * 0.34 * fz * pulse, 0, TAU); ctx.fill();
+  } else if (o.type === 1) {
+    const sh = o.hit > 0 ? 1 + o.hit : 1;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(Math.atan2(o.vy, o.vx) + Math.PI / 2); ctx.scale(fz, fz);
+    if (o.hp > 1) {
+      const g = ctx.createLinearGradient(-r, 0, r, 0);
+      g.addColorStop(0, '#5a2a0c'); g.addColorStop(0.5, '#b8621c'); g.addColorStop(1, '#4a2008');
+      ctx.fillStyle = g; ctx.globalAlpha = a;
+      ctx.beginPath(); ctx.ellipse(0, 0, r * 0.95, r * 1.12, 0, 0, TAU); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,190,110,0.85)'; ctx.lineWidth = 1.4; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, -r * 1.1); ctx.lineTo(0, r * 1.1); ctx.strokeStyle = 'rgba(40,16,4,0.9)'; ctx.stroke();
+      ctx.fillStyle = 'rgba(255,220,150,0.5)';
+      ctx.beginPath(); ctx.arc(-r * 0.4, -r * 0.35, r * 0.16, 0, TAU); ctx.arc(r * 0.4, -r * 0.35, r * 0.16, 0, TAU); ctx.fill();
+      ctx.fillStyle = `rgba(255,200,120,${0.8 * a})`; ctx.beginPath(); ctx.arc(0, r * 0.95, r * 0.28, 0, TAU); ctx.fill();
+    } else {
+      ctx.globalAlpha = a;
+      ctx.fillStyle = `rgba(${c},1)`; ctx.beginPath(); ctx.arc(0, 0, r * 0.62 * sh, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#fff3d6'; ctx.beginPath(); ctx.arc(0, 0, r * 0.32, 0, TAU); ctx.fill();
+      ctx.strokeStyle = '#6a3410'; ctx.lineWidth = 2.2; ctx.beginPath();
+      ctx.arc(0, 0, r * 0.95, -2.6, -1.7); ctx.moveTo(r * 0.75, r * 0.6); ctx.arc(0, 0, r * 0.95, 0.6, 1.3); ctx.stroke();
+    }
+    ctx.restore(); ctx.globalAlpha = 1;
+  } else {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(T * 0.8 + o.ph); ctx.scale(fz, fz); ctx.globalAlpha = a;
+    const g = ctx.createLinearGradient(0, -r * 1.3, 0, r * 1.3);
+    g.addColorStop(0, '#ffffff'); g.addColorStop(0.5, '#c9b4ff'); g.addColorStop(1, '#6a4cc8');
+    ctx.fillStyle = g; ctx.beginPath();
+    ctx.moveTo(0, -r * 1.3); ctx.lineTo(r * 0.8, 0); ctx.lineTo(0, r * 1.3); ctx.lineTo(-r * 0.8, 0); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-r * 0.8, 0); ctx.lineTo(r * 0.8, 0); ctx.moveTo(0, -r * 1.3); ctx.lineTo(0, r * 1.3);
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.stroke();
+    ctx.restore(); ctx.globalAlpha = 1;
+  }
+}
+function drawAim() {
+  if (phase !== 'aim' || !aim.on) return;
+  const o = snapOrb(aim.x, aim.y);
+  let x = aim.x, y = aim.y, n = spec.k, rg = spec.rg;
+  if (o) { x = o.px; y = o.py; if (o.type === 2) { n = 8; rg *= 1.5; } else if (o.type === 1) n += 2; }
+  const ready = lockT <= 0;
+  ctx.save();
+  ctx.strokeStyle = `rgba(255,240,200,${ready ? 0.22 : 0.1})`; ctx.lineWidth = 1.2 / S * 1.2;
+  ctx.setLineDash([4, 6]); ctx.beginPath(); ctx.arc(x, y, rg, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+  for (let i = 0; i < n; i++) {
+    const a = spin() + i * TAU / n;
+    const g = ctx.createLinearGradient(x, y, x + Math.cos(a) * rg, y + Math.sin(a) * rg);
+    g.addColorStop(0, 'rgba(255,250,220,0.75)'); g.addColorStop(1, 'rgba(255,250,220,0)');
+    ctx.strokeStyle = g; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * rg, y + Math.sin(a) * rg); ctx.stroke();
+  }
+  ctx.strokeStyle = o ? '#fff6c8' : 'rgba(255,246,200,0.8)'; ctx.lineWidth = 2;
+  const rr = o ? o.r + 7 + Math.sin(T * 6) * 1.5 : 9;
+  ctx.beginPath(); ctx.arc(x, y, rr, 0, TAU); ctx.stroke();
+  ctx.restore();
+}
+function render() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#0b0716'; ctx.fillRect(0, 0, W, H);
+  const sx = shake ? rand(-shake, shake) : 0, sy = shake ? rand(-shake, shake) : 0;
+  ctx.translate(sx, sy);
+  ctx.drawImage(bg, 0, 0, W, H);
+  // ambient pollen
+  ctx.globalCompositeOperation = 'lighter';
+  for (const m of motes) {
+    const x = ((m.x * W + Math.sin(T * 0.3 + m.ph) * 30) % W + W) % W;
+    const y = ((m.y * H - T * m.v) % H + H) % H;
+    ctx.fillStyle = `rgba(200,255,170,${0.12 + 0.12 * Math.sin(T * 2 + m.ph)})`;
+    ctx.fillRect(x, y, m.s, m.s);
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.translate(OX, OY); ctx.scale(S, S);
+  for (const o of orbs) if (o.state !== 2) drawOrb(o);
+  ctx.globalCompositeOperation = 'lighter';
+  for (const r of rings) {
+    const k = r.life / r.max;
+    ctx.strokeStyle = `rgba(${r.col.join(',')},${0.6 * k})`; ctx.lineWidth = 2.5 * k + 0.5;
+    ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, TAU); ctx.stroke();
+  }
+  ctx.lineCap = 'round';
+  for (const s of shards) {
+    const k = Math.min(1, s.life / s.max * 2 + 0.2), c = s.col.join(',');
+    drawGlow(s.col, s.x, s.y, 22, 0.6 * k);
+    ctx.strokeStyle = `rgba(${c},${k})`; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.moveTo(s.x - s.vx * 0.045, s.y - s.vy * 0.045); ctx.lineTo(s.x, s.y); ctx.stroke();
+    ctx.fillStyle = `rgba(255,255,255,${k})`; ctx.fillRect(s.x - 1.2, s.y - 1.2, 2.4, 2.4);
+  }
+  for (const p of parts) {
+    const k = p.life / p.max;
+    ctx.fillStyle = `rgba(${p.col.join(',')},${k})`;
+    ctx.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s);
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  drawAim();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const p of pops) {
+    const k = p.life / p.max, sc = 1 + Math.max(0, (k - 0.85) * 3);
+    ctx.globalAlpha = Math.min(1, k * 2.5);
+    ctx.font = `800 ${p.size * sc / S}px system-ui,-apple-system,"Segoe UI",sans-serif`;
+    const x = clamp(p.x, Math.min(LW / 2, 90 / S - OX / S), Math.max(LW / 2, LW - 90 / S + OX / S));
+    ctx.shadowColor = p.col; ctx.shadowBlur = 14;
+    ctx.fillStyle = p.col; ctx.fillText(p.text, x, p.y);
+    ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+  }
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (bannerT > 0 && phase !== 'title') {
+    const a = Math.min(1, bannerT * 1.5, (3.2 - bannerT) * 3);
+    ctx.globalAlpha = a * 0.6; ctx.fillStyle = '#0a0518';
+    const bw = Math.min(W - 16, 470), bh = spec.note ? 118 : 94, bx = (W - bw) / 2, by = H * 0.4 - 36;
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(bx, by, bw, bh, 18); else ctx.rect(bx, by, bw, bh); ctx.fill();
+    ctx.globalAlpha = a; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(255,210,100,0.8)'; ctx.shadowBlur = 18;
+    ctx.fillStyle = '#ffe9a8'; ctx.font = `800 ${Math.min(40, W / 10)}px system-ui,-apple-system,"Segoe UI",sans-serif`;
+    ctx.fillText(level < LEVELS.length ? `Night ${level + 1}` : `Deep Night ${level + 1}`, W / 2, H * 0.4);
+    ctx.shadowBlur = 0; ctx.fillStyle = '#f6ecd0'; ctx.font = `600 ${Math.min(16, W / 26)}px system-ui,-apple-system,sans-serif`;
+    ctx.fillText(`Wake ${needed} of ${total}` + ((stars[level] | 0) ? `  \u00b7  best ${'\u2605'.repeat(stars[level])}` : ''), W / 2, H * 0.4 + 34);
+    if (spec.note) { ctx.fillStyle = '#bff59a'; ctx.fillText(spec.note, W / 2, H * 0.4 + 60, bw - 20); }
+    ctx.globalAlpha = 1;
+  }
+  if (flash > 0) { ctx.fillStyle = `rgba(220,255,180,${flash * 0.25})`; ctx.fillRect(0, 0, W, H); }
+}
+
+// ---------- HUD / overlays ----------
+const show = id => $(id).classList.remove('hidden');
+const hide = id => $(id).classList.add('hidden');
+function updateHud() {
+  $('lv').textContent = level + 1;
+  $('sc').textContent = score;
+  $('count').textContent = `${popped} / ${total}`;
+  $('need').textContent = popped >= needed ? (popped >= need3 ? '\u2605\u2605\u2605' : popped >= need2 ? '\u2605\u2605' : '\u2605') : `need ${needed}`;
+  $('fill').style.width = (100 * popped / total) + '%';
+  $('mark').style.left = (100 * needed / total) + '%';
+  $('mark2').style.left = (100 * need2 / total) + '%';
+  $('mark3').style.left = (100 * need3 / total) + '%';
+  $('mid').classList.toggle('met', popped >= needed);
+  $('bMute').innerHTML = muted ? '&#10005;' : '&#9835;';
+}
+function toTitle() {
+  phase = 'title'; paused = false; hide('hud'); hide('ovResult'); hide('ovPause');
+  const got = stars.reduce((a, b) => a + (b | 0), 0);
+  $('tBest').textContent = best ? `Best score: ${best}` + (got ? ` \u00b7 \u2605 ${got} / ${LEVELS.length * 3}` : '') : 'Light up the hollow.';
+  $('bPlay').textContent = maxLvl > 0 ? `Continue \u00b7 Night ${maxLvl + 1}` : 'Play';
+  const nd = $('nights'); nd.classList.toggle('hidden', maxLvl < 1); nd.innerHTML = '';
+  for (let i = 0; i < Math.max(LEVELS.length, maxLvl + 1) && maxLvl > 0; i++) {
+    if (i >= LEVELS.length && i !== maxLvl) continue;
+    const b = document.createElement('button'), s = stars[i] | 0;
+    b.className = 'nb' + (i === maxLvl ? ' cur' : ''); b.disabled = i > maxLvl;
+    b.innerHTML = (i >= LEVELS.length ? '\u221e' : i + 1) + `<i>${'<b>\u2605</b>'.repeat(s)}${'\u2605'.repeat(3 - s)}</i>`;
+    b.title = i >= LEVELS.length ? `Deep night ${i + 1}` : `Night ${i + 1}`;
+    b.onclick = () => newGame(i);
+    nd.appendChild(b);
+  }
+  show('ovTitle');
+  buildLevel(0); bannerT = 0;
+}
+function setPaused(p) {
+  if (p && !(phase === 'aim' || phase === 'chain' || phase === 'settle')) return;
+  paused = p; p ? show('ovPause') : hide('ovPause');
+}
+function newGame(lv) { ensureAudio(); score = 0; startLevel(lv); }
+$('bPlay').onclick = () => newGame(maxLvl);
+$('bReplay').onclick = () => { ensureAudio(); score = levelStartScore; startLevel(level); };
+try { if (matchMedia('(pointer: coarse)').matches) $('tHelp').textContent = 'Touch and hold to aim \u00b7 slide to adjust \u00b7 lift to ignite'; } catch (e) {}
+$('bNext').onclick = () => { ensureAudio(); startLevel(level + 1); };
+$('bRetry').onclick = () => { ensureAudio(); score = levelStartScore; tries++; startLevel(level); };
+$('bMenu').onclick = toTitle; $('bMenu2').onclick = toTitle;
+$('bResume').onclick = () => setPaused(false);
+$('bPause').onclick = () => setPaused(!paused);
+function toggleMute() {
+  muted = !muted; store.set('cr_muted', muted);
+  if (!muted) ensureAudio();
+  updateHud();
+}
+$('bMute').onclick = toggleMute;
+
+// ---------- input ----------
+function setAim(e) {
+  const r = cv.getBoundingClientRect();
+  aim.x = (e.clientX - r.left - OX) / S; aim.y = (e.clientY - r.top - OY) / S;
+}
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); ensureAudio();
+  if (paused || phase !== 'aim') return;
+  pressId = e.pointerId;
+  try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+  setAim(e); aim.on = true;
+});
+cv.addEventListener('pointermove', e => {
+  if (pressId === e.pointerId || (e.pointerType === 'mouse' && pressId == null)) { setAim(e); aim.on = true; }
+});
+cv.addEventListener('pointerup', e => {
+  if (pressId !== e.pointerId) return;
+  pressId = null; setAim(e);
+  if (!paused) fire();
+  if (e.pointerType !== 'mouse') aim.on = false;
+});
+cv.addEventListener('pointercancel', e => { if (pressId === e.pointerId) { pressId = null; aim.on = false; } });
+cv.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && pressId == null) aim.on = false; });
+cv.addEventListener('contextmenu', e => e.preventDefault());
+window.addEventListener('keydown', e => {
+  keys[e.code] = true; ensureAudio();
+  if (e.code === 'KeyM') { toggleMute(); return; }
+  if (e.code === 'KeyR' && phase === 'result') { (popped < needed ? $('bRetry') : $('bReplay')).click(); return; }
+  if (e.code === 'KeyP' || e.code === 'Escape') { setPaused(!paused); return; }
+  const go = e.code === 'Space' || e.code === 'Enter';
+  if (go || e.code.startsWith('Arrow')) e.preventDefault();
+  if (!go || e.repeat) return;
+  if (paused) setPaused(false);
+  else if (phase === 'title') newGame(maxLvl);
+  else if (phase === 'result') (popped >= needed ? $('bNext') : $('bRetry')).click();
+  else if (phase === 'aim') { aim.on = true; fire(); }
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
+window.addEventListener('resize', resize);
+
+// ---------- loop ----------
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.033, Math.max(0, (now - last) / 1000)); last = now;
+  if (!paused) update(dt);
+  render();
+  requestAnimationFrame(frame);
+}
+resize(); toTitle(); updateHud();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
