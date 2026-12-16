@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Crater — Artillery Duel at Dusk</title>
-<meta name="claude:search" content="Crater is a turn-based artillery duel where two little tanks lob shells across procedurally generated, fully destructible hills under a dusk sky. Players take turns setting angle and power, reading the shifting wind, and choosing between standard shells, heavy Big Bertha rounds and cluster bombs that blast circular craters out of the painted terrain. Play hot-seat against a friend or against a CPU opponent; first tank reduced to zero HP loses. A classic physics artillery game in the vein of Scorched Earth and Worms.">
+<title>Crater — Artillery Duel</title>
+<meta name="claude:search" content="Crater is a turn-based artillery duel where two little tanks lob shells across procedurally generated, fully destructible hills under a dusk sky. Players take turns setting angle and power, reading the shifting wind, and choosing between standard shells, heavy Big Bertha rounds and cluster bombs that blast circular craters out of the painted terrain. Pick the battlefield: dusk hills, desert badlands, frozen tundra, a volcano, or the moon with low gravity and no wind. Play hot-seat against a friend or against a CPU opponent; first tank reduced to zero HP loses. A classic physics artillery game in the vein of Scorched Earth and Worms.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <style>
 html,body{margin:0;height:100%;background:#130c22;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#f3e9ff;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
@@ -67,6 +67,45 @@ const COLORS = [
   { body: '#ff7a59', dark: '#b8452f', light: '#ffc2a8', bar: '#ff8f6b' },
 ];
 const STRATA = [[184, 110, 64], [156, 86, 54], [200, 134, 78], [132, 70, 50], [170, 100, 72], [116, 62, 54], [146, 92, 68], [98, 54, 52]];
+// scenery: colours, terrain shape, sky, weather and (for the moon) physics
+const SCENES = {
+  dusk: { label: 'Dusk', tag: 'an artillery duel at dusk',
+    sky: [[0, '#1a1034'], [0.32, '#45205c'], [0.58, '#a8446e'], [0.78, '#ee875b'], [1, '#ffc978']], stars: 90, starH: 0.4,
+    sun: { y: 0.46, r: 44, col: '#ffe2a0', glow: ['rgba(255,220,150,0.65)', 'rgba(255,160,110,0)'], gr: 190, stripes: 'rgba(255,170,120,0.5)' },
+    hills: ['#8a4a78', '#62325f', '#3d2350'], hillStyle: 'round', haze: 'rgba(255,150,130,0.07)',
+    strata: STRATA, top: [96, 168, 72], topD: 4, blades: [120, 190, 86], bladeP: 0.55, rock: [112, 102, 122], bed: [52, 40, 58],
+    cloud: 'rgba(255,180,200,0.16)', clouds: 6, smoke: '#4a3a58', debris: ['#8a5a40', '#a06a48'], amb: 'flies', amp: 1, bump: [-0.2, 1] },
+  desert: { label: 'Desert', tag: 'an artillery duel in the badlands',
+    sky: [[0, '#2f6fb4'], [0.42, '#78acd8'], [0.74, '#e6d2ac'], [1, '#f4c48c']], stars: 0,
+    sun: { y: 0.15, r: 28, col: '#fffbe8', glow: ['rgba(255,252,230,0.6)', 'rgba(255,240,200,0)'], gr: 150 },
+    hills: ['#dca277', '#c47f56', '#a2603f'], hillStyle: 'mesa', haze: 'rgba(255,236,210,0.1)',
+    strata: [[226, 168, 110], [204, 130, 84], [236, 192, 132], [184, 104, 70], [218, 150, 96], [168, 92, 64], [240, 206, 152], [196, 120, 80]],
+    top: [236, 208, 150], topD: 3, blades: [168, 150, 82], bladeP: 0.07, rock: [150, 112, 92], bed: [92, 58, 48],
+    cloud: 'rgba(255,255,255,0.24)', clouds: 3, smoke: '#8c7262', debris: ['#d8a070', '#c08458'], amb: 'dust', amp: 1.15, bump: [-0.5, 1.1], terrace: 26, cacti: true },
+  tundra: { label: 'Tundra', tag: 'an artillery duel on the ice',
+    sky: [[0, '#3f5f86'], [0.42, '#8eaecb'], [0.76, '#d5e1ea'], [1, '#efebe6']], stars: 0,
+    sun: { y: 0.33, r: 32, col: '#fffaf0', glow: ['rgba(255,255,240,0.5)', 'rgba(220,235,255,0)'], gr: 160 },
+    hills: ['#a8bed3', '#7d97b1', '#56708b'], hillStyle: 'peak', caps: '#eef4fa', pines: '#3c536c', haze: 'rgba(230,240,255,0.08)',
+    strata: [[120, 132, 150], [98, 108, 128], [140, 150, 166], [84, 92, 112], [110, 122, 142], [72, 80, 100], [130, 142, 160], [90, 100, 120]],
+    top: [236, 244, 252], topD: 7, rock: [168, 206, 232], bed: [36, 40, 54],
+    cloud: 'rgba(255,255,255,0.3)', clouds: 7, smoke: '#6a7488', debris: ['#e8f0f8', '#8a98b0'], amb: 'snow', amp: 1, bump: [-0.3, 1.2] },
+  volcano: { label: 'Volcano', tag: 'an artillery duel on the volcano',
+    sky: [[0, '#12060a'], [0.4, '#3a0e14'], [0.72, '#7a1e18'], [1, '#d8542a']], stars: 30, starH: 0.3,
+    hills: ['#4c1b1f', '#34121a', '#220b12'], hillStyle: 'peak', cone: true, haze: 'rgba(255,90,40,0.05)',
+    strata: [[64, 52, 56], [52, 42, 48], [78, 62, 64], [44, 36, 42], [70, 56, 58], [40, 32, 38], [60, 48, 52], [48, 38, 44]],
+    top: [104, 80, 72], topD: 3, rock: [255, 118, 40], bed: [255, 104, 28],
+    cloud: 'rgba(36,16,18,0.4)', clouds: 7, smoke: '#2a1c20', debris: ['#4a3c40', '#6a5458'], amb: 'embers', amp: 1.1, bump: [0, 1.3] },
+  moon: { label: 'Moon', tag: 'low gravity · no wind', noWind: true, g: 0.6,
+    sky: [[0, '#020208'], [0.6, '#07071a'], [1, '#15152e']], stars: 260, starH: 0.85,
+    earth: { y: 0.2, r: 30 },
+    hills: ['#4c4c5a', '#383846', '#272731'], hillStyle: 'round', hillAmp: 0.6,
+    strata: [[150, 148, 156], [132, 130, 140], [162, 160, 168], [120, 118, 128], [142, 140, 150], [110, 108, 118], [156, 154, 162], [126, 124, 134]],
+    top: [190, 188, 196], topD: 3, rock: [96, 94, 106], bed: [40, 40, 48],
+    clouds: 0, smoke: '#77778a', debris: ['#a8a6b0', '#7c7a86'], amb: null, amp: 0.85, bump: [-0.4, 0.8], craters: true },
+};
+const SCENE_KEYS = ['dusk', 'desert', 'tundra', 'volcano', 'moon', 'random'];
+let sceneSel = 'dusk', scene = SCENES.dusk, grav = G, amb = [];
+try { const v = localStorage.getItem('crater_scene'); if (SCENE_KEYS.includes(v)) sceneSel = v; } catch (e) {}
 
 // ---------- state ----------
 let mode = 'cpu', state = 'menu', tanks = [], turn = 0, startPlayer = 0, wind = 0;
@@ -128,14 +167,25 @@ function setMuted(m) {
 }
 
 // ---------- world generation ----------
+function chooseScene() {
+  if (sceneSel !== 'random') return SCENES[sceneSel];
+  const ks = SCENE_KEYS.filter(k => k !== 'random' && SCENES[k] !== scene);
+  return SCENES[pick(ks)];
+}
 function genWorld() {
+  const S = scene = chooseScene();
+  grav = G * (S.g || 1);
   const p = [rand(0, TAU), rand(0, TAU), rand(0, TAU), rand(0, TAU)];
-  const bump = rand(-0.2, 1);
+  const bump = rand(S.bump[0], S.bump[1]);
   for (let x = 0; x < W; x++) {
     const t = x / W;
-    let h = H * 0.64 + Math.sin(t * TAU * 1.1 + p[0]) * 40 + Math.sin(t * TAU * 2.7 + p[1]) * 20 +
+    let h = H * 0.64 + (Math.sin(t * TAU * 1.1 + p[0]) * 40 + Math.sin(t * TAU * 2.7 + p[1]) * 20) * S.amp +
       Math.sin(t * TAU * 6.3 + p[2]) * 7 + Math.sin(t * TAU * 13 + p[3]) * 2.5 -
       bump * 130 * Math.exp(-(((t - 0.5) / 0.13) ** 2));
+    if (S.terrace) { // badlands: soft steps and ledges
+      const q = h / S.terrace, f = q - Math.floor(q), e = f < 0.7 ? 0 : (f - 0.7) / 0.3;
+      h = h * 0.35 + (Math.floor(q) + e * e * (3 - 2 * e)) * S.terrace * 0.65;
+    }
     surf[x] = clamp(h, H * 0.28, H * 0.86);
   }
   const x1 = Math.round(rand(80, 180)), x2 = Math.round(W - rand(80, 180));
@@ -147,77 +197,160 @@ function genWorld() {
       surf[x] = surf[x] * (1 - a) + h * a;
     }
   }
+  const clear = x => Math.abs(x - x1) > 64 && Math.abs(x - x2) > 64 && x > 12 && x < W - 12;
   mask.fill(0);
-  const ph1 = rand(0, TAU), ph2 = rand(0, TAU);
+  const ph1 = rand(0, TAU), ph2 = rand(0, TAU), st = S.strata, tp = S.top, bd = S.bed, lava = S.bed[0] > 200;
   for (let x = 0; x < W; x++) {
     const s = Math.round(surf[x]);
     const off = 14 * Math.sin(x * 0.013 + ph1) + 6 * Math.sin(x * 0.047 + ph2);
+    const td = S.topD + 2 * Math.sin(x * 0.05 + ph2);
     for (let y = s; y < H; y++) {
       const i = y * W + x, d = y - s, n = Math.random() * 16 - 8;
       mask[i] = 1;
-      if (y >= BEDROCK) { base[i] = pack(52 + n, 40 + n, 58 + n); continue; }
-      if (d < 4 || (d < 9 && Math.random() < (9 - d) / 6)) {
-        const g = d < 2 ? 1.15 : 1;
-        base[i] = pack((96 + n) * g, (168 + n * 1.5) * g, (72 + n) * g);
+      if (y >= BEDROCK) { base[i] = lava ? pack(bd[0] - Math.random() * 30, bd[1] + n * 2 + (y - BEDROCK) * 3, bd[2] + n) : pack(bd[0] + n, bd[1] + n, bd[2] + n); continue; }
+      if (d < td || (d < td + 5 && Math.random() < (td + 5 - d) / 6)) {
+        const g = d < 2 ? 1.08 : 1;
+        base[i] = pack((tp[0] + n) * g, (tp[1] + n * 1.5) * g, (tp[2] + n) * g);
         continue;
       }
-      const c = STRATA[((Math.floor((y + off) / 15) % STRATA.length) + STRATA.length) % STRATA.length];
+      const c = st[((Math.floor((y + off) / 15) % st.length) + st.length) % st.length];
       const k = 1 - Math.min(0.5, d / 340);
       base[i] = pack((c[0] + n) * k, (c[1] + n) * k, (c[2] + n) * k);
     }
-    // grass blades
-    if (Math.random() < 0.55) {
-      const bl = 1 + ((Math.random() * 3) | 0);
-      for (let k = 1; k <= bl; k++) { const i = (s - k) * W + x; mask[i] = 1; base[i] = pack(120 + k * 12, 190 + k * 8, 86); }
+    // grass blades / dry tufts
+    if (S.blades && Math.random() < S.bladeP) {
+      const bl = 1 + ((Math.random() * 3) | 0), c = S.blades;
+      for (let k = 1; k <= bl; k++) { const i = (s - k) * W + x; mask[i] = 1; base[i] = pack(c[0] + k * 12, c[1] + k * 8, c[2]); }
     }
   }
-  // embedded rocks
+  // embedded rocks (ice lenses on the tundra, magma pockets in the volcano)
   for (let r = 0; r < 46; r++) {
-    const cx = rand(0, W) | 0, cy = surf[cx] + rand(18, 160), rx = rand(4, 11), ry = rand(3, 7);
+    const cx = rand(0, W) | 0, cy = surf[cx] + rand(18, 160), rx = rand(4, 11), ry = rand(3, 7), rc = S.rock;
     for (let y = (cy - ry) | 0; y <= cy + ry; y++) for (let x = (cx - rx) | 0; x <= cx + rx; x++) {
       if (x < 0 || x >= W || y < 0 || y >= BEDROCK) continue;
       const dx = (x - cx) / rx, dy = (y - cy) / ry, q = dx * dx + dy * dy;
       if (q > 1) continue;
       const i = y * W + x; if (!mask[i] || y < surf[x] + 10) continue;
       const l = 1.15 - (dy + 1) * 0.25 + (Math.random() - 0.5) * 0.12;
-      base[i] = pack(112 * l, 102 * l, 122 * l);
+      base[i] = pack(rc[0] * l, rc[1] * l, rc[2] * l);
+    }
+  }
+  if (S.cacti) { // destructible saguaros
+    for (let k = 0, n = 0; k < 40 && n < 6; k++) {
+      const cx = rand(20, W - 20) | 0; if (!clear(cx)) continue;
+      const s = Math.round(surf[cx]), hgt = rand(14, 26) | 0; n++;
+      const put = (x, y) => { if (x < 0 || x >= W || y < 0) return; const i = y * W + x, e = Math.random() * 14 - 7; mask[i] = 1; base[i] = pack(66 + e, 128 + e, 78 + e); };
+      for (let y = s - hgt; y < s + 2; y++) for (let x = cx - 2; x <= cx + 2; x++) if (!(y === s - hgt && Math.abs(x - cx) === 2)) put(x, y);
+      for (const side of [-1, 1]) {
+        if (Math.random() < 0.25) continue;
+        const ay = s - (hgt * rand(0.35, 0.6) | 0), ah = rand(5, 10) | 0, ax = cx + side * 5;
+        for (let x = cx + side * 2; x !== ax + side; x += side) for (let y = ay; y < ay + 3; y++) put(x, y);
+        for (let y = ay - ah; y < ay + 3; y++) for (let x = ax - 1; x <= ax + 1; x++) put(x, y);
+      }
+    }
+  }
+  if (S.craters) { // old impact craters, away from the tank pads
+    for (let k = 0, n = 0; k < 40 && n < 9; k++) {
+      const cx = rand(0, W) | 0; if (!clear(cx)) continue;
+      const r = rand(10, 34), cy = surf[cx] - r * 0.35; n++;
+      for (let y = Math.max(0, (cy - r - 4) | 0); y <= Math.min(BEDROCK - 1, cy + r + 4); y++) for (let x = Math.max(0, (cx - r - 4) | 0); x <= Math.min(W - 1, cx + r + 4); x++) {
+        const i = y * W + x; if (!mask[i]) continue;
+        const d = Math.hypot(x - cx, y - cy);
+        if (d < r) mask[i] = 0;
+        else if (d < r + 4) { const c = base[i], f = 0.7; base[i] = pack((c & 255) * f, ((c >> 8) & 255) * f, ((c >> 16) & 255) * f); }
+      }
     }
   }
   for (let i = 0; i < W * H; i++) pix[i] = mask[i] ? base[i] : 0;
   tctx.putImageData(img, 0, 0);
-  genBackground();
+  genBackground(S);
   clouds = [];
-  for (let i = 0; i < 6; i++) clouds.push({ x: rand(0, W), y: rand(40, 190), w: rand(60, 140), s: rand(0.6, 1.3) });
+  for (let i = 0; i < S.clouds; i++) clouds.push({ x: rand(0, W), y: rand(40, 190), w: rand(60, 140), s: rand(0.6, 1.3) });
+  amb = [];
+  const na = { flies: 16, dust: 34, snow: 120, embers: 46 }[S.amb] || 0;
+  for (let i = 0; i < na; i++) {
+    const x = rand(0, W);
+    amb.push({ x, y: S.amb === 'flies' ? surf[x | 0] - rand(12, 90) : rand(0, H), s: rand(0.5, 1), ph: rand(0, TAU) });
+  }
   return [x1, x2];
 }
 
-function genBackground() {
+function ridge(style, x, by, amp, a) {
+  const t = x / W;
+  if (style === 'peak') {
+    const u = (t * 4.2 + a[0]) % 1, tri = 1 - Math.abs(u * 2 - 1);
+    return by - (tri * tri * 0.9 + 0.1) * amp - Math.sin(t * 17 + a[1]) * amp * 0.12 - Math.sin(t * 43 + a[2]) * 3;
+  }
+  let y = by - Math.abs(Math.sin(t * 5 + a[0])) * amp * 0.8 - Math.sin(t * 13 + a[1]) * amp * 0.25 - Math.sin(t * 31 + a[2]) * 5;
+  if (style === 'mesa') y = Math.max(y, by - amp * 0.62) + Math.sin(t * 57 + a[2]) * 1.5;
+  return y;
+}
+function genBackground(S) {
   const g = bctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, '#1a1034'); g.addColorStop(0.32, '#45205c'); g.addColorStop(0.58, '#a8446e');
-  g.addColorStop(0.78, '#ee875b'); g.addColorStop(1, '#ffc978');
+  for (const [o, c] of S.sky) g.addColorStop(o, c);
   bctx.fillStyle = g; bctx.fillRect(0, 0, W, H);
-  for (let i = 0; i < 90; i++) {
-    const y = Math.pow(Math.random(), 1.8) * H * 0.4;
-    bctx.fillStyle = `rgba(255,240,255,${(0.75 - y / (H * 0.5)) * Math.random()})`;
+  for (let i = 0; i < S.stars; i++) {
+    const y = Math.pow(Math.random(), 1.8) * H * S.starH;
+    bctx.fillStyle = `rgba(255,240,255,${(0.85 - 0.6 * y / (H * S.starH)) * Math.random()})`;
     bctx.fillRect(rand(0, W), y, Math.random() < 0.15 ? 2 : 1, Math.random() < 0.15 ? 2 : 1);
   }
-  const sx = rand(300, 660), sy = H * 0.46;
-  const sg = bctx.createRadialGradient(sx, sy, 10, sx, sy, 190);
-  sg.addColorStop(0, 'rgba(255,220,150,0.65)'); sg.addColorStop(1, 'rgba(255,160,110,0)');
-  bctx.fillStyle = sg; bctx.fillRect(0, 0, W, H);
-  bctx.fillStyle = '#ffe2a0'; bctx.beginPath(); bctx.arc(sx, sy, 44, 0, TAU); bctx.fill();
-  bctx.fillStyle = 'rgba(255,170,120,0.5)';
-  for (let k = 0; k < 4; k++) bctx.fillRect(sx - 50, sy + 8 + k * 9, 100, 2 + k);
-  const layers = [[H * 0.42, 70, '#8a4a78'], [H * 0.5, 55, '#62325f'], [H * 0.58, 45, '#3d2350']];
-  for (const [by, amp, col] of layers) {
-    const a = [rand(0, TAU), rand(0, TAU), rand(0, TAU)];
-    bctx.fillStyle = col; bctx.beginPath(); bctx.moveTo(0, H);
-    for (let x = 0; x <= W; x += 6) {
-      const t = x / W;
-      bctx.lineTo(x, by - Math.abs(Math.sin(t * 5 + a[0])) * amp * 0.8 - Math.sin(t * 13 + a[1]) * amp * 0.25 - Math.sin(t * 31 + a[2]) * 5);
+  const sx = rand(300, 660);
+  if (S.sun) {
+    const u = S.sun, sy = H * u.y;
+    const sg = bctx.createRadialGradient(sx, sy, 10, sx, sy, u.gr);
+    sg.addColorStop(0, u.glow[0]); sg.addColorStop(1, u.glow[1]);
+    bctx.fillStyle = sg; bctx.fillRect(0, 0, W, H);
+    bctx.fillStyle = u.col; bctx.beginPath(); bctx.arc(sx, sy, u.r, 0, TAU); bctx.fill();
+    if (u.stripes) { bctx.fillStyle = u.stripes; for (let k = 0; k < 4; k++) bctx.fillRect(sx - 50, sy + 8 + k * 9, 100, 2 + k); }
+  }
+  if (S.earth) { // the home planet, half lit
+    const ex = rand(140, W - 140), ey = H * S.earth.y, r = S.earth.r;
+    const eg = bctx.createRadialGradient(ex, ey, r, ex, ey, r * 2.2);
+    eg.addColorStop(0, 'rgba(120,170,255,0.25)'); eg.addColorStop(1, 'rgba(120,170,255,0)');
+    bctx.fillStyle = eg; bctx.fillRect(ex - r * 3, ey - r * 3, r * 6, r * 6);
+    bctx.save(); bctx.beginPath(); bctx.arc(ex, ey, r, 0, TAU); bctx.clip();
+    bctx.fillStyle = '#2f6fd0'; bctx.fillRect(ex - r, ey - r, r * 2, r * 2);
+    bctx.fillStyle = '#5fae5a';
+    for (let k = 0; k < 6; k++) { bctx.beginPath(); bctx.ellipse(ex + rand(-r, r), ey + rand(-r, r) * 0.8, rand(4, 11), rand(3, 8), rand(0, 3), 0, TAU); bctx.fill(); }
+    bctx.fillStyle = 'rgba(255,255,255,0.75)';
+    for (let k = 0; k < 5; k++) { bctx.beginPath(); bctx.ellipse(ex + rand(-r, r), ey + rand(-r, r), rand(5, 13), rand(1.5, 3), rand(-0.3, 0.3), 0, TAU); bctx.fill(); }
+    const sh = bctx.createLinearGradient(ex - r, 0, ex + r, 0);
+    sh.addColorStop(0, 'rgba(2,2,10,0)'); sh.addColorStop(0.45, 'rgba(2,2,10,0.15)'); sh.addColorStop(0.75, 'rgba(2,2,10,0.85)');
+    bctx.fillStyle = sh; bctx.fillRect(ex - r, ey - r, r * 2, r * 2);
+    bctx.restore();
+  }
+  const amp = S.hillAmp || 1;
+  const layers = [[H * 0.42, 70 * amp, 0], [H * 0.5, 55 * amp, 1], [H * 0.58, 45 * amp, 2]];
+  for (const [by, am, li] of layers) {
+    const a = [rand(0, TAU), rand(0, TAU), rand(0, TAU)], col = S.hills[li];
+    const path = dy => { bctx.beginPath(); bctx.moveTo(0, H); for (let x = 0; x <= W; x += 4) bctx.lineTo(x, ridge(S.hillStyle, x, by, am, a) + dy); bctx.lineTo(W, H); bctx.closePath(); };
+    bctx.fillStyle = col; path(0); bctx.fill();
+    if (S.caps) { // snow above a ragged snowline
+      bctx.save(); path(0); bctx.clip();
+      const sl = by - am * (0.5 - li * 0.08), ph = rand(0, TAU);
+      bctx.fillStyle = S.caps; bctx.beginPath(); bctx.moveTo(0, 0);
+      for (let x = 0; x <= W; x += 4) bctx.lineTo(x, sl + Math.sin(x * 0.09 + ph) * 5 + Math.sin(x * 0.31) * 3 + (x % 16 < 8 ? 0 : 6));
+      bctx.lineTo(W, 0); bctx.closePath(); bctx.fill();
+      bctx.restore();
     }
-    bctx.lineTo(W, H); bctx.closePath(); bctx.fill();
-    bctx.fillStyle = 'rgba(255,150,130,0.07)'; bctx.fillRect(0, 0, W, H);
+    if (S.pines && li === 2) {
+      bctx.fillStyle = S.pines;
+      for (let x = rand(0, 20); x < W; x += rand(9, 30)) {
+        const y = ridge(S.hillStyle, x, by, am, a) + 12, h = rand(12, 24);
+        bctx.beginPath(); bctx.moveTo(x, y - h); bctx.lineTo(x - h * 0.3, y + 2); bctx.lineTo(x + h * 0.3, y + 2); bctx.fill();
+      }
+    }
+    if (S.cone && li === 0) { // a smoking volcano behind the battlefield
+      const vx = W - sx, vy = by - 110, base0 = H * 0.62;
+      bctx.fillStyle = col; bctx.beginPath(); bctx.moveTo(vx - 190, base0); bctx.quadraticCurveTo(vx - 60, vy + 30, vx - 22, vy); bctx.lineTo(vx + 22, vy); bctx.quadraticCurveTo(vx + 60, vy + 30, vx + 190, base0); bctx.fill();
+      const lg = bctx.createRadialGradient(vx, vy, 2, vx, vy, 70);
+      lg.addColorStop(0, 'rgba(255,170,60,0.9)'); lg.addColorStop(0.3, 'rgba(255,90,30,0.35)'); lg.addColorStop(1, 'rgba(255,60,20,0)');
+      bctx.fillStyle = lg; bctx.fillRect(vx - 80, vy - 80, 160, 160);
+      bctx.strokeStyle = 'rgba(255,120,40,0.7)'; bctx.lineWidth = 2;
+      for (const side of [-1, 1]) { bctx.beginPath(); bctx.moveTo(vx + side * 8, vy + 2); bctx.quadraticCurveTo(vx + side * rand(20, 40), vy + 50, vx + side * rand(30, 70), vy + rand(80, 120)); bctx.stroke(); }
+      for (let k = 0; k < 14; k++) { bctx.fillStyle = `rgba(30,14,16,${0.5 - k * 0.03})`; bctx.beginPath(); bctx.arc(vx + k * k * 0.9 + rand(-4, 4), vy - 12 - k * 13, 12 + k * 3.2, 0, TAU); bctx.fill(); }
+    }
+    if (S.haze) { bctx.fillStyle = S.haze; bctx.fillRect(0, 0, W, H); }
   }
 }
 
@@ -291,7 +424,7 @@ function hurt(t, dm) {
 }
 
 // ---------- physics ----------
-function physStep(p) { p.vx += wind * WK * STEP; p.vy += G * STEP; p.x += p.vx * STEP; p.y += p.vy * STEP; p.age += STEP; }
+function physStep(p) { p.vx += wind * WK * STEP; p.vy += grav * STEP; p.x += p.vx * STEP; p.y += p.vy * STEP; p.age += STEP; }
 function hitTest(p) {
   if (p.x < -60 || p.x > W + 60 || p.y > H + 20) return 'out';
   if (solid(p.x, p.y)) return 'ground';
@@ -305,7 +438,7 @@ function hitTest(p) {
 function simulate(t, ang, pw) {
   const m = muzzle(t, ang), sp = pw / 100 * MAXV;
   const p = { x: m.x, y: m.y, vx: m.dx * sp, vy: m.dy * sp, age: 0, owner: t };
-  for (let i = 0; i < 240 * 8; i++) {
+  for (let i = 0; i < 240 * 12; i++) {
     physStep(p); const h = hitTest(p);
     if (h) return h === 'out' ? null : p;
   }
@@ -327,7 +460,7 @@ function fire() {
 
 function explode(x, y, w, src) {
   const samples = carve(x, y, w.r);
-  if (!samples.length) samples.push('#8a5a40', '#a06a48');
+  if (!samples.length) samples.push(...scene.debris);
   for (const t of tanks) {
     const d = Math.hypot(x - t.x, y - (t.y - 10 * TS)), R = w.r + 16;
     if (d < R) hurt(t, Math.round(w.dmg * Math.min(1, (1 - d / R) * 1.3)));
@@ -355,7 +488,7 @@ function explode(x, y, w, src) {
 function planAI() {
   const t = tanks[turn], e = tanks[1 - turn], dir = e.x < t.x ? -1 : 1;
   const D = DIFF[diff], realWind = wind;
-  wind = wind + rand(-1, 1) * D.wind * Math.max(2, Math.abs(wind)); // its read of the wind is off
+  if (!scene.noWind) wind = wind + rand(-1, 1) * D.wind * Math.max(2, Math.abs(wind)); // its read of the wind is off
   let best = null, bd = 1e9;
   for (let a = 12; a <= 84; a += 3) for (let pw = 25; pw <= 100; pw += 2.5) {
     const A = dir > 0 ? a : 180 - a, r = simulate(t, A, pw);
@@ -375,7 +508,15 @@ function planAI() {
 }
 
 // ---------- flow ----------
+function menuBackdrop() { const [x1, x2] = genWorld(); tanks = [mkTank(0, x1), mkTank(1, x2)]; tanks.forEach(placeTank); wind = 0; newWind(true); }
+function cycleScene(d) {
+  sceneSel = SCENE_KEYS[(SCENE_KEYS.indexOf(sceneSel) + d + SCENE_KEYS.length) % SCENE_KEYS.length];
+  try { localStorage.setItem('crater_scene', sceneSel); } catch (e) {}
+  parts = []; projs = []; flashes = []; floats = [];
+  menuBackdrop();
+}
 function newWind(fresh) { // drifts between turns, so your last shot stays a useful guide
+  if (scene.noWind) { wind = 0; return; }
   wind = fresh ? (Math.random() < 0.12 ? 0 : Math.round(rand(-7, 7) * 2) / 2) : clamp(Math.round((wind + rand(-2.5, 2.5)) * 2) / 2, -9, 9);
 }
 function startMatch(m) {
@@ -423,6 +564,7 @@ function update(dt) {
   time += dt;
   shake = Math.max(0, shake - dt * 30) * Math.pow(0.02, dt);
   if (banner) { banner.t += dt; if (banner.t > 1.6) banner = null; }
+  updateAmbient(dt);
   for (const c of clouds) { c.x += (wind * 4 + 4) * c.s * dt; if (c.x > W + 160) c.x = -160; if (c.x < -160) c.x = W + 160; }
   if (humanAim()) {
     const rate = (k, d) => keys[k] !== undefined && (keys[k] += dt) > 0.25 ? d * dt : 0;
@@ -463,7 +605,7 @@ function update(dt) {
     t.blink -= dt; if (t.blink < -0.12) t.blink = rand(2, 5);
     if (!grounded(t)) {
       if (!t.falling) { t.falling = true; t.fallStart = t.y; t.vy = 0; }
-      t.vy += G * 1.4 * dt; let mv = t.vy * dt;
+      t.vy += grav * 1.4 * dt; let mv = t.vy * dt;
       while (mv > 0) { const s = Math.min(1, mv); t.y += s; mv -= s; if (grounded(t)) break; }
     }
     if (t.falling && grounded(t)) {
@@ -479,11 +621,11 @@ function update(dt) {
   for (const q of parts) {
     q.t += dt;
     if (q.kind === 0) {
-      q.vy += G * dt; q.x += q.vx * dt; q.y += q.vy * dt;
+      q.vy += grav * dt; q.x += q.vx * dt; q.y += q.vy * dt;
       if (q.t > 0.08 && solid(q.x, q.y)) q.t = q.life;
     } else if (q.kind === 1) {
       q.vx += wind * 4 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.size += dt * 9;
-    } else { q.vy += G * 0.4 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= 0.97; }
+    } else { q.vy += grav * 0.4 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= 0.97; }
   }
   parts = parts.filter(q => q.t < q.life);
   for (const f of flashes) f.t += dt;
@@ -495,6 +637,32 @@ function update(dt) {
     else settleT = 0;
   }
   if (state === 'over') overT += dt;
+}
+
+// ---------- weather ----------
+function updateAmbient(dt) {
+  const k = scene.amb;
+  for (const a of amb) {
+    a.ph += dt;
+    if (k === 'snow') { a.x += (wind * 7 + Math.sin(a.ph * 1.3) * 12) * a.s * dt; a.y += (22 + 26 * a.s) * dt; }
+    else if (k === 'embers') { a.x += (wind * 5 + Math.sin(a.ph * 2) * 8) * dt; a.y -= (14 + 30 * a.s) * dt; }
+    else if (k === 'dust') { a.x += (wind * 14 + 6) * a.s * dt; a.y += Math.sin(a.ph * 0.9) * 6 * dt; }
+    else { a.x += (wind * 2 + Math.sin(a.ph * 0.7) * 14) * dt; a.y += Math.cos(a.ph * 0.9) * 10 * dt; }
+    if (a.x > W + 10) a.x = -10; else if (a.x < -10) a.x = W + 10;
+    if (a.y > H) { a.y = -5; a.x = rand(0, W); } else if (a.y < -10) { a.y = H; a.x = rand(0, W); }
+    if (k === 'flies' && (a.y < H * 0.35 || solid(a.x, a.y + 4))) a.ph += 2 * dt, a.y += (a.y < H * 0.35 ? 12 : -12) * dt;
+  }
+}
+function drawAmbient() {
+  const k = scene.amb; if (!amb.length) return;
+  if (k === 'embers' || k === 'flies') ctx.globalCompositeOperation = 'lighter';
+  for (const a of amb) {
+    if (k === 'snow') { ctx.fillStyle = `rgba(255,255,255,${0.45 + a.s * 0.45})`; ctx.beginPath(); ctx.arc(a.x, a.y, 0.8 + a.s * 1.4, 0, TAU); ctx.fill(); }
+    else if (k === 'embers') { const f = 0.5 + 0.5 * Math.sin(a.ph * 7 + a.s * 9); ctx.fillStyle = `rgba(255,${(110 + 90 * f) | 0},40,${0.35 + 0.55 * f})`; ctx.fillRect(a.x, a.y, 1.5 + a.s, 1.5 + a.s); }
+    else if (k === 'dust') { ctx.fillStyle = `rgba(250,226,180,${0.25 * a.s})`; ctx.fillRect(a.x, a.y, 6 + a.s * 10, 1.2); }
+    else { const f = Math.max(0, Math.sin(a.ph * 1.7 + a.s * 20)); if (f > 0.05) { ctx.fillStyle = `rgba(255,236,140,${f * 0.8})`; ctx.beginPath(); ctx.arc(a.x, a.y, 1.6, 0, TAU); ctx.fill(); } }
+  }
+  ctx.globalCompositeOperation = 'source-over';
 }
 
 // ---------- drawing helpers ----------
@@ -621,7 +789,7 @@ function drawHUD() {
   ctx.fillStyle = '#c8b6ea'; ctx.font = font(9 * u, 800); ctx.textAlign = 'center';
   ctx.fillText('WIND', W / 2, wy + 10 * u);
   const L = Math.abs(wind) / 9 * 38 * u, cy = wy + 27 * u, s = Math.sign(wind);
-  if (wind === 0) { ctx.fillStyle = '#fff'; ctx.font = font(12 * u, 700); ctx.fillText('calm', W / 2, cy); }
+  if (wind === 0) { ctx.fillStyle = '#fff'; ctx.font = font(12 * u, 700); ctx.fillText(scene.noWind ? 'no air' : 'calm', W / 2, cy); }
   else {
     ctx.strokeStyle = '#9fe8ff'; ctx.fillStyle = '#9fe8ff'; ctx.lineWidth = 3 * u; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(W / 2 - s * L / 2, cy); ctx.lineTo(W / 2 + s * L / 2, cy); ctx.stroke();
@@ -635,26 +803,30 @@ function drawHUD() {
 function render() {
   uiButtons = [];
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  const lg = ctx.createLinearGradient(0, 0, 0, Math.max(1, oy * dpr));
-  lg.addColorStop(0, '#120b22'); lg.addColorStop(1, '#1a1034');
-  ctx.fillStyle = lg; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#100a1c'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (oy > 1) { // portrait: the empty band above the field fades into this scene's sky
+    const lg = ctx.createLinearGradient(0, 0, 0, oy * dpr);
+    lg.addColorStop(0, '#100a1c'); lg.addColorStop(1, scene.sky[0][1]);
+    ctx.fillStyle = lg; ctx.fillRect(ox * dpr, 0, W * sc * dpr, oy * dpr + 1);
+  }
   ctx.setTransform(dpr * sc, 0, 0, dpr * sc, dpr * ox, dpr * oy);
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
   ctx.save();
   if (shake > 0.2) ctx.translate(rand(-1, 1) * shake, rand(-1, 1) * shake);
   ctx.drawImage(bgC, -10, -10, W + 20, H + 20);
   for (const c of clouds) {
-    ctx.fillStyle = 'rgba(255,180,200,0.16)';
+    ctx.fillStyle = scene.cloud;
     for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.ellipse(c.x + (k - 1.5) * c.w * 0.25, c.y + Math.sin(k * 2) * 4, c.w * 0.3, c.w * 0.1, 0, 0, TAU); ctx.fill(); }
   }
   ctx.drawImage(terrC, 0, 0);
+  drawAmbient();
   if (state === 'aim' && !isCPU(turn)) drawGhost(tanks[turn]);
   tanks.forEach(t => drawTank(t, (state === 'aim') && t.id === turn));
   // aim hint
   if (state === 'aim') {
     const t = tanks[turn], m = muzzle(t, t.angle), sp = t.power / 100 * MAXV;
     for (let i = 1; i <= 10; i++) {
-      const tt = i * 0.03, x = m.x + m.dx * sp * tt, y = m.y + m.dy * sp * tt + 0.5 * G * tt * tt;
+      const tt = i * 0.03, x = m.x + m.dx * sp * tt, y = m.y + m.dy * sp * tt + 0.5 * grav * tt * tt;
       ctx.fillStyle = `rgba(255,255,255,${0.75 - i * 0.065})`; ctx.beginPath(); ctx.arc(x, y, 2.2 - i * 0.12, 0, TAU); ctx.fill();
     }
     if (drag) {
@@ -683,7 +855,7 @@ function render() {
   for (const q of parts) {
     const a = 1 - q.t / q.life;
     if (q.kind === 0) { ctx.globalAlpha = Math.min(1, a * 2); ctx.fillStyle = q.col; ctx.fillRect(q.x - q.size / 2, q.y - q.size / 2, q.size, q.size); }
-    else if (q.kind === 1) { ctx.globalAlpha = a * 0.45; ctx.fillStyle = '#4a3a58'; ctx.beginPath(); ctx.arc(q.x, q.y, q.size, 0, TAU); ctx.fill(); }
+    else if (q.kind === 1) { ctx.globalAlpha = a * 0.45; ctx.fillStyle = scene.smoke; ctx.beginPath(); ctx.arc(q.x, q.y, q.size, 0, TAU); ctx.fill(); }
   }
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'lighter';
@@ -739,16 +911,24 @@ function drawMenu() {
   ctx.fillStyle = 'rgba(16,8,30,0.5)'; ctx.fillRect(0, 0, W, H);
   const ts = 118 * Math.min(k, 1.2);
   title('CRATER', 100, ts);
-  ctx.fillStyle = '#f3d9ff'; fitFont('an artillery duel at dusk', W * 0.8, 22 * k, 600);
-  ctx.fillText('an artillery duel at dusk', W / 2, 100 + ts * 0.5 + 18 * k);
+  const tag = sceneSel === 'random' ? 'a different battlefield every match' : scene.tag;
+  ctx.fillStyle = '#f3d9ff'; fitFont(tag, W * 0.8, 22 * k, 600);
+  ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(25,10,40,0.6)'; ctx.strokeText(tag, W / 2, 100 + ts * 0.5 + 18 * k);
+  ctx.fillText(tag, W / 2, 100 + ts * 0.5 + 18 * k);
   const bw = 260 * k, bh = 72 * k, gap = 30, by = 100 + ts * 0.5 + 48 * k;
   button(W / 2 - gap / 2 - bw, by, bw, bh, '2 Players', () => startMatch('2p'), ['#4fd6b6', '#1f8a78']);
   button(W / 2 + gap / 2, by, bw, bh, 'vs CPU', () => startMatch('cpu'), ['#ff9a6a', '#d84a40']);
   const cw2 = 120 * k, chh = 40 * k, cy2 = by + bh + 18 * k, cx0 = W / 2 + gap / 2 + bw / 2 - (cw2 * 3 + 12) / 2;
   ['easy', 'normal', 'hard'].forEach((d, i) => button(cx0 + i * (cw2 + 6), cy2, cw2, chh, DIFF[d].label, () => { diff = d; try { localStorage.setItem('crater_diff', d); } catch (e) {} },
     d === diff ? ['#ffd27a', '#e08a3c'] : ['#5a4580', '#3a2a5c']));
+  // scenery picker under '2 Players' (it applies to both modes)
+  const sx0 = W / 2 - gap / 2 - bw, aw = chh * 1.15, pal = ['#5a4580', '#3a2a5c'];
+  button(sx0, cy2, aw, chh, '◀', () => cycleScene(-1), pal);
+  button(sx0 + bw - aw, cy2, aw, chh, '▶', () => cycleScene(1), pal);
+  const label = sceneSel === 'random' ? 'Random · ' + scene.label : SCENES[sceneSel].label;
+  button(sx0 + aw + 6, cy2, bw - aw * 2 - 12, chh, label, () => cycleScene(1), ['#6fb0e0', '#3a6aa0']);
   ctx.fillStyle = '#efe2ff'; ctx.textAlign = 'center';
-  const l1 = 'Keys: ←→ angle · ↑↓ power · Space fire · Tab/1-3 weapon';
+  const l1 = 'Keys: ←→ angle · ↑↓ power · Space fire · Tab/1-3 weapon · S scenery';
   const l2 = 'Touch: drag from your tank to aim, release to fire. Your last shot stays marked.';
   const portrait = ch > cw * 1.1, l3 = 'Tip: turn your phone sideways for a bigger battlefield';
   if (!portrait) { fitFont(l1, W * 0.9, 19 * k, 600); ctx.fillText(l1, W / 2, by + bh + 90 * k); }
@@ -769,7 +949,8 @@ function drawOver() {
     const s2 = tanks[i].st, ln = `${nm[i]}: ${s2.hits}/${s2.shots} hits · ${s2.dmg} damage · best ${s2.best}`;
     fitFont(ln, W * 0.8, 17 * k, 600); ctx.fillText(ln, W / 2, 276 + i * 22 * k);
   }
-  if (mode === 'cpu') { ctx.fillStyle = '#9d8cc0'; fitFont('CPU: ' + DIFF[diff].label, W * 0.5, 14 * k, 600); ctx.fillText('CPU: ' + DIFF[diff].label, W / 2, 276 + 44 * k + 2); }
+  { const ln = (mode === 'cpu' ? 'CPU: ' + DIFF[diff].label + ' · ' : '') + scene.label + (sceneSel === 'random' ? ' (random)' : '');
+    ctx.fillStyle = '#9d8cc0'; fitFont(ln, W * 0.6, 14 * k, 600); ctx.fillText(ln, W / 2, 276 + 44 * k + 2); }
   const bw = 230 * k, bh = 64 * k, gap = 30, by = 300 + 58 * k;
   button(W / 2 - gap / 2 - bw, by, bw, bh, 'Rematch', () => startMatch(), ['#ff9a6a', '#d84a40']);
   button(W / 2 + gap / 2, by, bw, bh, 'Menu', () => { state = 'menu'; score = [0, 0]; }, ['#7b62b0', '#45306e']);
@@ -849,7 +1030,11 @@ window.addEventListener('keydown', e => {
   ensureAudio();
   if (e.repeat) return;
   if (k === 'm' || k === 'M') { setMuted(!muted); return; }
-  if (state === 'menu') { if (k === '1') startMatch('2p'); else if (k === '2' || k === 'Enter' || k === ' ') startMatch('cpu'); return; }
+  if (state === 'menu') {
+    if (k === '1') startMatch('2p'); else if (k === '2' || k === 'Enter' || k === ' ') startMatch('cpu');
+    else if (k === 's' || k === 'S' || k === 'ArrowRight') cycleScene(1); else if (k === 'ArrowLeft') cycleScene(-1);
+    return;
+  }
   if (state === 'over') { if (k === 'Enter' || k === ' ') startMatch(); else if (k === 'Escape') { state = 'menu'; score = [0, 0]; } return; }
   if (k === 'Escape') { state = 'menu'; score = [0, 0]; return; }
   if (k.startsWith('Arrow')) keys[k] = 0;
@@ -877,10 +1062,7 @@ function syncBar() {
 
 // ---------- boot ----------
 $('mute').classList.toggle('m', muted);
-{
-  const [x1, x2] = genWorld();
-  tanks = [mkTank(0, x1), mkTank(1, x2)]; tanks.forEach(placeTank);
-}
+menuBackdrop();
 layout();
 let last = performance.now();
 function frame(now) {
