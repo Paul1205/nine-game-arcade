@@ -23,7 +23,7 @@ Then visit http://localhost:8000. Each game also runs on its own: open any file 
 | Hex Defense | `games/hex-defense.html` | Tower defense where you build the maze the enemies walk. 20 waves. |
 | Merchant's Ledger | `games/merchants-ledger.html` | Trading sim: six towns, seven goods, sixty days. |
 | Ember Hollow | `games/deckbuilder.html` | Roguelike deckbuilder: ten depths, one deck. |
-| Crater | `games/artillery.html` | Artillery on destructible ground, against a friend or the CPU (three difficulties), on five sceneries: dusk, desert, tundra, volcano, or the moon (low gravity, no wind). |
+| Crater | `games/artillery.html` | Artillery on destructible ground, against a friend or the CPU (three difficulties), on five sceneries: dusk, desert, tundra, volcano, or the moon (low gravity, no wind), and weather that changes how shells fly: gusts, rain and snow drag, sun thermals. |
 | Sandglass | `games/sand.html` | Falling-sand toy: sand, water, oil, fire, lava, plants, acid and more. |
 
 ## Notes
