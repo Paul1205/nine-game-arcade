@@ -12,6 +12,8 @@ python3 -m http.server 8000
 
 Then visit http://localhost:8000. Each game also runs on its own: open any file in `games/` directly.
 
+**Install it as an app.** On the live site (or any http(s) server) the arcade is an installable web app: use *Install app* in Chrome or Edge, or *Share → Add to Home Screen* on iPhone and iPad. After one online visit every game works offline. When online it always fetches the latest version; the offline copy is whatever you last loaded.
+
 ## Games
 
 | Game | File | What it is |
@@ -29,4 +31,5 @@ Then visit http://localhost:8000. Each game also runs on its own: open any file 
 ## Notes
 
 - Scores and progress are saved in the browser's `localStorage`; the launcher reads them to show your records beside each game.
+- `sw.js` is the service worker; `manifest.webmanifest` and `icons/` make the arcade installable. Add any new game file to the `FILES` list in `sw.js` so it is cached for offline play.
 - Everything works with touch, mouse and keyboard, from phone to desktop widths.
