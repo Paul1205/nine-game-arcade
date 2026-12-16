@@ -389,17 +389,45 @@ function carve(cx, cy, r) {
 function mkTank(id, x) {
   return { id, x, y: 0, vy: 0, hp: 100, disp: 100, angle: id ? 135 : 45, power: 62, tilt: 0, ammo: WEAPONS.map(w => w.ammo),
     weapon: 0, falling: false, fallStart: 0, hurtT: 0, blink: rand(1, 4), recoil: 0, dead: false,
-    skill: DIFF[diff].s0, ghost: null, st: { shots: 0, hits: 0, dmg: 0, best: 0 } };
+    skill: DIFF[diff].s0, ghost: null, sink: 0, slide: 0, st: { shots: 0, hits: 0, dmg: 0, best: 0 } };
 }
 function grounded(t) {
   const y = Math.floor(t.y);
   for (let dx = -17; dx <= 17; dx += 2) if (solid(t.x + dx, y)) return true;
   return false;
 }
-function placeTank(t) { t.y = 0; while (!grounded(t) && t.y < H) t.y++; t.tilt = calcTilt(t); }
-function surfY(x, y0) { for (let y = y0 - 30; y < y0 + 30; y++) if (solid(x, y)) return y; return y0 + 30; }
-function calcTilt(t) { return clamp(Math.atan2(surfY(t.x + 13, t.y) - surfY(t.x - 13, t.y), 26), -0.5, 0.5); }
-function pivot(t) { return { x: t.x + 16 * TS * Math.sin(t.tilt), y: t.y - 16 * TS * Math.cos(t.tilt) }; }
+function placeTank(t) { t.y = 0; while (!grounded(t) && t.y < H) t.y++; const r = rest(t); t.tilt = r.tilt; t.sink = r.sink; }
+// How the hull rests on the ground under it: the base lies on the top envelope of the
+// surface across its width. If that envelope's segment under the centre ends in thin air,
+// the centre of mass overhangs the edge and the tank tips off (dir says which way).
+const FOOT = 17, REACH = 26;
+function rest(t) {
+  const y0 = Math.floor(t.y), pts = [];
+  for (let dx = -FOOT; dx <= FOOT; dx++) {
+    let h = -1;
+    for (let y = y0 - 3; y <= y0 + REACH; y++) if (solid(t.x + dx, y)) { h = y; break; }
+    pts.push({ x: dx, y: h < 0 ? y0 + REACH + 14 : h, air: h < 0 });
+  }
+  const hull = []; // upper envelope (smallest y), Andrew's monotone chain
+  for (const p of pts) {
+    while (hull.length > 1) {
+      const a = hull[hull.length - 2], b = hull[hull.length - 1];
+      if ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) <= 0) hull.pop(); else break;
+    }
+    hull.push(p);
+  }
+  let i = 0; while (i < hull.length - 2 && hull[i + 1].x <= 0) i++;
+  let a = hull[i], b = hull[i + 1] || a;
+  if (a.x > 0) b = a; // centre at or left of the first point
+  const supp = a.air ? b : b.air ? a : null;
+  if (supp && !supp.air && Math.abs(supp.x) > 3) return { dir: a.air ? -1 : 1, tilt: a.air ? -0.55 : 0.55, sink: 0 };
+  if (supp) a = b = supp;
+  const tilt = a === b ? 0 : clamp(Math.atan2(b.y - a.y, b.x - a.x), -0.55, 0.55);
+  const yc = a === b ? a.y : a.y + (b.y - a.y) * (0 - a.x) / (b.x - a.x);
+  return { dir: 0, tilt, sink: clamp(yc - t.y, 0, 12) };
+}
+const baseY = t => t.y + (t.sink || 0);
+function pivot(t) { return { x: t.x + 16 * TS * Math.sin(t.tilt), y: baseY(t) - 16 * TS * Math.cos(t.tilt) }; }
 function muzzle(t, ang) {
   const p = pivot(t), a = ang * Math.PI / 180, dx = Math.cos(a), dy = -Math.sin(a);
   return { x: p.x + dx * 24 * TS, y: p.y + dy * 24 * TS, dx, dy };
@@ -430,7 +458,7 @@ function hitTest(p) {
   if (solid(p.x, p.y)) return 'ground';
   for (const t of tanks) {
     if (t === p.owner && p.age < 0.25) continue;
-    const c = Math.sin(t.tilt), dx = p.x - t.x, dy = p.y - t.y;
+    const c = Math.sin(t.tilt), dx = p.x - t.x, dy = p.y - baseY(t);
     if (Math.abs(dx) < 16 * TS && dy > -23 * TS + dx * c && dy < 1 + dx * c) return 'tank';
   }
   return null;
@@ -462,7 +490,7 @@ function explode(x, y, w, src) {
   const samples = carve(x, y, w.r);
   if (!samples.length) samples.push(...scene.debris);
   for (const t of tanks) {
-    const d = Math.hypot(x - t.x, y - (t.y - 10 * TS)), R = w.r + 16;
+    const d = Math.hypot(x - t.x, y - (baseY(t) - 10 * TS)), R = w.r + 16;
     if (d < R) hurt(t, Math.round(w.dmg * Math.min(1, (1 - d / R) * 1.3)));
   }
   flashes.push({ x, y, r: w.r, t: 0 });
@@ -614,7 +642,17 @@ function update(dt) {
       if (f > 30) { hurt(t, Math.round((f - 30) * 0.22)); shake += 3; }
       for (let i = 0; i < 10; i++) parts.push({ x: t.x + rand(-16, 16), y: t.y - 2, vx: rand(-40, 40), vy: rand(-30, -5), t: 0, life: rand(0.5, 1), size: rand(4, 7), kind: 1, col: '' });
     }
-    t.tilt += (calcTilt(t) - t.tilt) * Math.min(1, dt * 10);
+    if (!t.falling) {
+      const r = rest(t);
+      if (r.dir) { // overhanging: tip towards the drop and slide off
+        t.slide = Math.min(90, (t.slide || 0) + 260 * dt);
+        const nx = clamp(t.x + r.dir * t.slide * dt, FOOT + 1, W - FOOT - 1);
+        if (nx === t.x) t.slide = 0; // pinned at the map border
+        t.x = nx;
+      } else t.slide = 0;
+      t.tilt += (r.tilt - t.tilt) * Math.min(1, dt * (r.dir ? 6 : 10));
+      t.sink += (r.sink - t.sink) * Math.min(1, dt * 10);
+    }
     if (t.dead && Math.random() < dt * 14) parts.push({ x: t.x + rand(-6, 6), y: t.y - 16, vx: rand(-6, 6) + wind * 2, vy: rand(-40, -20), t: 0, life: rand(1, 2), size: rand(4, 8), kind: 1, col: '' });
   }
   // particles
@@ -633,7 +671,7 @@ function update(dt) {
   for (const f of floats) { f.t += dt; f.y -= 24 * dt; }
   floats = floats.filter(f => f.t < 1.3);
   if (state === 'fly') {
-    if (!projs.length && tanks.every(t => !t.falling && grounded(t))) { settleT += dt; if (settleT > 0.9) endTurn(); }
+    if (!projs.length && tanks.every(t => !t.falling && !t.slide && grounded(t))) { settleT += dt; if (settleT > 0.9) endTurn(); }
     else settleT = 0;
   }
   if (state === 'over') overT += dt;
@@ -693,7 +731,7 @@ function drawTank(t, active) {
   const c = COLORS[t.id], flick = t.hurtT > 0 && Math.floor(t.hurtT * 20) % 2 === 0;
   const body = t.dead ? '#3b3040' : flick ? '#ffffff' : c.body;
   const light = t.dead ? '#564a5c' : c.light, dark = t.dead ? '#241c2a' : c.dark;
-  ctx.save(); ctx.translate(t.x, t.y); ctx.rotate(t.tilt); ctx.scale(TS, TS);
+  ctx.save(); ctx.translate(t.x, baseY(t)); ctx.rotate(t.tilt); ctx.scale(TS, TS);
   // shadow
   ctx.fillStyle = 'rgba(20,8,30,0.35)'; ctx.beginPath(); ctx.ellipse(0, 0, 19, 3, 0, 0, TAU); ctx.fill();
   // barrel
