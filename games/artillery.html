@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Crater — Artillery Duel</title>
-<meta name="claude:search" content="Crater is a turn-based artillery duel where two little tanks lob shells across procedurally generated, fully destructible hills under a dusk sky. Players take turns setting angle and power, reading the shifting wind, driving to better ground, and choosing between standard shells, heavy Big Bertha rounds, cluster bombs, dirt bombs that pile up earth and diggers that tunnel under an enemy. Pick the battlefield: dusk hills, desert badlands, frozen tundra, a volcano, or the moon with low gravity and no wind, and the weather: gusty wind, rain and snow that drag on shells, or sun whose thermals lift them. Tanks lean over the edge of a drop, ground undercut by a blast caves in, and rain pools in the craters. Two to four tanks, any mix of humans and CPU opponents; the last tank standing wins. A classic physics artillery game in the vein of Scorched Earth and Worms.">
+<meta name="claude:search" content="Crater is a turn-based artillery duel where two little tanks lob shells across procedurally generated, fully destructible hills under a dusk sky. Players take turns setting angle and power, reading the shifting wind, driving to better ground, and choosing between standard shells, heavy Big Bertha rounds, cluster bombs, dirt bombs that pile up earth, diggers that tunnel under an enemy, and quakes that crack and sink the ground around them. Pick the battlefield: dusk hills, desert badlands, frozen tundra, a volcano, or the moon with low gravity and no wind, and the weather: gusty wind, rain and snow that drag on shells, or sun whose thermals lift them. Tanks lean over the edge of a drop, ground undercut by a blast caves in, and rain pools in the craters. Two to four tanks, any mix of humans and CPU opponents; the last tank standing wins. A classic physics artillery game in the vein of Scorched Earth and Worms.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <style>
 html,body{margin:0;height:100%;background:#130c22;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#f3e9ff;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
@@ -76,6 +76,7 @@ const WEAPONS = [
   { name: 'Cluster', r: 20, dmg: 16, ammo: 3, col: '#a6ffd0', size: 3.6, cluster: 5 },
   { name: 'Dirt Bomb', r: 38, dmg: 0, ammo: 1, col: '#d9a066', size: 4.2, dirt: true },  // piles earth up: walls, or a buried barrel
   { name: 'Digger', r: 7, dmg: 8, ammo: 1, col: '#9ad0ff', size: 3.4, dig: true },        // bores on, then blows a cavity
+  { name: 'Quake', r: 95, dmg: 22, ammo: 1, col: '#d4b0ff', size: 4, quake: true },       // the ground around the impact cracks and sinks
 ];
 const BOMBLET = { name: 'bomblet', r: 17, dmg: 12, col: '#d6ffe8', size: 2.2 };
 const DIG_BLAST = { name: 'cavity', r: 28, dmg: 24, col: '#9ad0ff', size: 3 };
@@ -153,10 +154,11 @@ const SHOP = [
   { name: 'Cluster ×2', price: 50, give: b => { b.ammo[2] += 2; } },
   { name: 'Dirt Bomb', price: 35, give: b => b.ammo[3]++ },
   { name: 'Digger', price: 45, give: b => b.ammo[4]++ },
+  { name: 'Quake', price: 55, give: b => b.ammo[5]++ },
   { name: 'Fuel +60', price: 30, give: b => { b.fuel += 60; } },
   { name: 'Shield', price: 70, give: b => { b.shield = 1; }, once: b => b.shield },
 ];
-const newBag = () => ({ ammo: [0, 0, 0, 0, 0], fuel: 0, shield: 0 });
+const newBag = () => ({ ammo: [0, 0, 0, 0, 0, 0], fuel: 0, shield: 0 });
 let killcam = null, bolt = null, skyFlash = 0, lightT = 8;
 let cash = [0, 0, 0, 0], bags = [newBag(), newBag(), newBag(), newBag()], earned = [0, 0, 0, 0], shopper = 0;
 let shotHit = 0, shake = 0, banner = null, settleT = 0, winner = null, score = [0, 0, 0, 0], overT = 0, time = 0;
@@ -214,6 +216,7 @@ const sfx = {
   drill: () => noise(0.12, 2400, 0.08),
   crumble: () => { noise(0.7, 320, 0.28); tone(55, 40, 0.5, 'sine', 0.12); },
   splash: v => noise(0.25, 2600, 0.08 + 0.1 * v),
+  quake: () => { noise(1.8, 200, 0.6); tone(46, 24, 1.6, 'sine', 0.4); setTimeout(() => noise(0.9, 120, 0.4), 300); },
   engine: () => tone(70 + Math.random() * 12, 55, 0.09, 'sawtooth', 0.035),
 };
 function engine(dt) { engT -= dt; if (engT <= 0) { engT = 0.09; sfx.engine(); } }
@@ -549,9 +552,34 @@ function collapse(cx, cy, r) {
   if (n) startLoose(x0, x1, y0);
   return n;
 }
+// Quake: a narrow blast, then the crust within reach cracks and sinks into the ground opened under it.
+function quake(x, y, w) {
+  carve(x, y, 9); scorch(x, y, 9);
+  const R = w.r, x0 = Math.max(1, Math.floor(x - R)), x1 = Math.min(W - 2, Math.ceil(x + R)), ph = rand(0, TAU);
+  let yTop = H, n = 0;
+  for (let c = x0; c <= x1; c++) {
+    const f = 1 - ((c - x) / R) ** 2, s0 = top[c];
+    if (f <= 0 || s0 >= BEDROCK - 6) continue;
+    const fis = Math.sin(c * 0.37 + ph) > 0.93 ? 14 : 0; // the odd deep fissure
+    const drop = Math.round((8 + 24 * f) * (1 + 0.22 * Math.sin(c * 0.13 + ph)) + fis * f);
+    const crust = 5 + ((Math.random() * 5) | 0), a = s0 + crust, b = Math.min(BEDROCK - 2, a + drop);
+    for (let yy = a; yy < b; yy++) { const i = yy * W + c; mask[i] = 0; pix[i] = 0; }   // the ground opens under the crust...
+    for (let yy = s0; yy < a; yy++) { const i = yy * W + c; if (mask[i] === 1) { mask[i] = 2; n++; } } // ...and the crust drops into it
+    yTop = Math.min(yTop, s0);
+    if (Math.random() < 0.35 && parts.length < 1100) parts.push({ x: c, y: s0 - 2, vx: rand(-25, 25), vy: rand(-50, -15), t: 0, life: rand(0.8, 1.6), size: rand(5, 11), kind: 1, col: '' });
+  }
+  if (yTop < H) { tctx.putImageData(img, 0, 0, x0, yTop, x1 - x0 + 1, BEDROCK - yTop); refreshTop(x0, x1); }
+  if (n) startLoose(x0, x1, yTop);
+  for (const t of tanks) {
+    const d = Math.abs(t.x - x); if (t.dead || d >= R) continue;
+    hurt(t, Math.round(w.dmg * Math.min(1, (1 - d / R) * 1.25)));
+  }
+  flashes.push({ x, y, r: 14, t: 0 });
+  shake += 16; sfx.quake();
+}
 function startLoose(x0, x1, y0) {
   if (loose) { loose.x0 = Math.min(loose.x0, x0); loose.x1 = Math.max(loose.x1, x1); loose.y0 = Math.min(loose.y0, y0); }
-  else loose = { x0, x1, y0, v: 0, t: 0, n: 0 };
+  else loose = { x0, x1, y0, v: 0, t: 0, n: 0, hit: [0, 0, 0, 0] };
   sfx.crumble();
 }
 function updateLoose(dt) { // falling earth drops column by column and lands as ground again
@@ -568,6 +596,10 @@ function updateLoose(dt) { // falling earth drops column by column and lands as 
         const j = i + W;
         if (y + 1 >= BEDROCK || mask[j] === 1) {
           mask[i] = 1;
+          for (const t of tanks) { // earth coming to rest inside a hull has landed on that tank
+            const b = baseY(t);
+            if (!t.dead && y < b - 2 && y > b - 26 * TS && Math.abs(x - t.x) < 16 * TS) L.hit[t.id]++;
+          }
           if (L.v > 150 && Math.random() < 0.012 && parts.length < 1100) parts.push({ x, y, vx: rand(-20, 20), vy: rand(-30, -8), t: 0, life: rand(0.5, 1), size: rand(3, 6), kind: 1, col: '' });
           continue;
         }
@@ -581,6 +613,10 @@ function updateLoose(dt) { // falling earth drops column by column and lands as 
   if (!moving || L.t > 4) {
     for (let y = L.y0; y < BEDROCK; y++) for (let x = L.x0; x <= L.x1; x++) if (mask[y * W + x] === 2) mask[y * W + x] = 1;
     loose = null;
+    tanks.forEach((t, i) => { // falling earth hurts: about 1 HP for every 25 px of it, up to 30
+      const dm = Math.min(30, Math.round(L.hit[i] / 25));
+      if (dm > 0 && !t.dead) { floats.push({ x: t.x, y: t.y - 72, text: 'Buried!', col: '#e8c89a', t: 0 }); hurt(t, dm); }
+    });
   }
 }
 function crumbleEdge(ex, dir) { // the lip under a tank that hangs over a drop gives way
@@ -800,6 +836,7 @@ function fire() {
 }
 
 function explode(x, y, w, src) {
+  if (w.quake) { quake(x, y, w); return; }
   if (w.dirt) { // no blast: a ball of earth lands here
     addDirt(x, y, w.r); collapse(x, y, w.r);
     for (let i = 0; i < 40; i++) { const a = rand(0, TAU), sp = rand(30, 160); parts.push({ x: x + Math.cos(a) * w.r * 0.7, y: y + Math.sin(a) * w.r * 0.7, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 60, t: 0, life: rand(0.6, 1.4), size: rand(2, 4), kind: 0, col: pick(scene.debris) }); }
@@ -880,6 +917,7 @@ function planAI(replan) {
   if (!replan) t.skill = Math.max(D.floor, t.skill * D.decay);
   let wpn = 0;
   if (t.ammo[1] > 0 && bd < 30 && Math.random() < 0.55) wpn = 1;
+  else if (t.ammo[5] > 0 && bd < 45 && Math.random() < 0.45) wpn = 5; // close enough: the quake will reach it
   else if (t.ammo[2] > 0 && Math.random() < 0.3) wpn = 2;
   else if (t.ammo[4] > 0 && bd < 30 && Math.random() < 0.3) { // undermine: land it on the ground just in front of the target
     const c = bestShot(t, { x: e.x - dir * 40, y: e.y + 14 }, dir, 3, 2.5); if (c.best) { best = c.best; wpn = 4; }
@@ -910,7 +948,7 @@ function cpuShop(i) { // spend most of it, favouring a shield and the heavy stuf
   for (let n = 0; n < 6; n++) {
     const ok = SHOP.map((it, k) => k).filter(k => cash[i] >= SHOP[k].price && !(SHOP[k].once && SHOP[k].once(bags[i])));
     if (!ok.length || cash[i] < 80 && Math.random() < 0.4) break;
-    buy(i, ok.includes(5) && Math.random() < 0.6 ? 5 : pick(ok));
+    buy(i, ok.includes(6) && Math.random() < 0.6 ? 6 : pick(ok));
   }
 }
 function nextShopper(from) { // humans shop in turn; then the round starts
@@ -1496,7 +1534,7 @@ function drawMenu(up) {
   const outline = (t, x, y) => { ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(20,10,36,0.8)'; ctx.strokeText(t, x, y); ctx.fillText(t, x, y); };
   ctx.fillStyle = '#ffe9c4'; ctx.textAlign = 'left'; fitFont(wd, bw + 10, 15 * k, 600); outline(wd, cx0 + 4, wy2 + chh / 2 + 1);
   ctx.textAlign = 'center';
-  const l1 = 'Keys: ←→ angle · ↑↓ power · Space fire · Tab/1-5 weapon · A/D drive · S scenery · W weather';
+  const l1 = 'Keys: ←→ angle · ↑↓ power · Space fire · Tab/1-6 weapon · A/D drive · S scenery · W weather';
   const l2 = 'Touch: drag from your tank to aim, release to fire. Your last shot stays marked.';
   const portrait = ch > cw * 1.1, l3 = 'Tip: turn your phone sideways for a bigger battlefield';
   const lines = portrait ? [[l2, '#efe2ff'], [l3, '#ffd27a']] : [[l1, '#efe2ff'], [l2, '#efe2ff']];
@@ -1514,10 +1552,11 @@ function drawShop(up = 0) {
   ctx.textAlign = 'center'; ctx.fillStyle = c.light; fitFont(nm + ' — $' + cash[i] + ' to spend', W * 0.9, 24 * k, 800); ctx.fillText(nm + ' — $' + cash[i] + ' to spend', W / 2, 58 * k + 50 * k);
   const gw = 250 * k, gh = 62 * k, x0 = W / 2 - (cols * gw + (cols - 1) * gx) / 2, y0 = 58 * k + 78 * k;
   SHOP.forEach((it, n) => {
-    const x = x0 + (n % cols) * (gw + gx), y = y0 + Math.floor(n / cols) * (gh + 12 * k);
+    const row = Math.floor(n / cols), inRow = Math.min(cols, SHOP.length - row * cols); // a short last row sits centred
+    const x = x0 + (n % cols) * (gw + gx) + (cols - inRow) * (gw + gx) / 2, y = y0 + row * (gh + 12 * k);
     const ok = cash[i] >= it.price && !(it.once && it.once(b));
     button(x, y, gw, gh, (n + 1) + '  ' + it.name + '   $' + it.price, () => { if (buy(i, n)) sfx.tick(); }, ok ? ['#5e8fd0', '#34588a'] : ['#4a4058', '#2e2840']);
-    const have = n < 4 ? b.ammo[n + 1] : n === 4 ? b.fuel : b.shield;
+    const have = n < 5 ? b.ammo[n + 1] : n === 5 ? b.fuel : b.shield;
     if (have) { ctx.fillStyle = '#ffd27a'; ctx.font = font(13 * k, 800); ctx.textAlign = 'right'; ctx.fillText('+' + have, x + gw - 8, y + 12 * k); ctx.textAlign = 'center'; }
   });
   const yb = y0 + rows * (gh + 12 * k) + 10 * k;
@@ -1650,7 +1689,7 @@ window.addEventListener('keydown', e => {
   }
   if (state === 'over') { if ((k === 'Enter' || k === ' ') && overT > 0.6) nextRound(); else if (k === 'Escape') toMenu(); return; }
   if (state === 'shop') {
-    if (k === 'Enter' || k === ' ') nextShopper(shopper + 1); else if (k >= '1' && k <= '6' && k.length === 1) { if (buy(shopper, +k - 1)) sfx.tick(); } else if (k === 'Escape') toMenu();
+    if (k === 'Enter' || k === ' ') nextShopper(shopper + 1); else if (k >= '1' && k <= '7' && k.length === 1) { if (buy(shopper, +k - 1)) sfx.tick(); } else if (k === 'Escape') toMenu();
     return;
   }
   if (k === 'Escape') { toMenu(); return; }
@@ -1659,7 +1698,7 @@ window.addEventListener('keydown', e => {
   else if (k === 'ArrowUp') adjust(0, 1); else if (k === 'ArrowDown') adjust(0, -1);
   else if (k === ' ' || k === 'Enter') { if (humanAim()) fire(); }
   else if (k === 'Tab') cycleWeapon();
-  else if (k >= '1' && k <= '5' && k.length === 1) cycleWeapon(+k - 1);
+  else if (k >= '1' && k <= '6' && k.length === 1) cycleWeapon(+k - 1);
 });
 window.addEventListener('keyup', e => { delete keys[e.key]; });
 window.addEventListener('blur', () => { for (const k in keys) delete keys[k]; btnDrive = 0; });
