@@ -743,6 +743,7 @@ function rest(t) {
 const baseY = t => t.y + (t.sink || 0);
 // driving: one pixel at a time, climbing steps up to CLIMB px; anything steeper is a wall
 function embedded(t) { const y = Math.floor(t.y) - 1; for (let dx = -FOOT + 2; dx <= FOOT - 2; dx += 2) if (solid(t.x + dx, y)) return true; return false; }
+const DEEP = 12; // px of standing water a tank will not drive into
 function drive(t, dir, dt) {
   if (t.fuel <= 0 || t.falling || t.slide || t.dead) return 0;
   let mv = Math.min(DRIVE * dt, t.fuel), moved = 0;
@@ -751,6 +752,13 @@ function drive(t, dir, dt) {
     const ox = t.x, oy = t.y;
     t.x = clamp(t.x + dir * st, FOOT + 1, W - FOOT - 1);
     if (t.x === ox) break;
+    if (wetAny) { // water deeper than the treads stops you, unless you are already climbing out of it
+      const ah = wat[clamp(Math.round(t.x + dir * FOOT), 0, W - 1)];
+      if (ah > DEEP && ah > wat[clamp(Math.round(ox), 0, W - 1)] + 0.5) {
+        t.x = ox; if (!t.virt && !t.cpu && time - (t.deepT || -9) > 1.5) { t.deepT = time; floats.push({ x: t.x, y: t.y - 60, text: 'too deep to drive', col: '#bfe6ff', t: 0 }); }
+        break;
+      }
+    }
     let lift = 0;
     while (embedded(t) && lift < CLIMB) { t.y -= 1; lift++; }
     if (embedded(t)) { t.x = ox; t.y = oy; break; }
@@ -768,7 +776,7 @@ const isCPU = i => !!(tanks[i] && tanks[i].cpu);
 function names() { // 'You' and 'CPU' when it is one human against the machine(s)
   const hum = tanks.filter(t => !t.cpu).length, cpus = tanks.filter(t => t.cpu).length;
   let c = 0;
-  return tanks.map(t => t.cpu ? (cpus === 1 ? 'CPU' : 'CPU ' + (++c)) : hum === 1 && cpus ? 'You' : 'Player ' + (t.slot + 1));
+  return tanks.map(t => t.dummy ? 'Target' : t.cpu ? (cpus === 1 ? 'CPU' : 'CPU ' + (++c)) : hum === 1 && cpus ? 'You' : 'Player ' + (t.slot + 1));
 }
 function hurt(t, dm) {
   if (t.dead || dm <= 0) return;
@@ -828,6 +836,7 @@ function fire() {
   const w = WEAPONS[t.weapon]; t.ammo[t.weapon]--;
   const m = muzzle(t, t.angle), sp = t.power / 100 * MAXV;
   const pr = { x: m.x, y: m.y, vx: m.dx * sp, vy: m.dy * sp, w, acc: 0, trail: [], age: 0, t0: time, owner: t, main: true, path: [m.x, m.y] };
+  rec = { pre: snapTerrain(), loose: loose && { ...loose, hit: loose.hit.slice() }, tanks0: tanks.map(tankPose), frames: [], ev: [], t: 0, wind };
   projs.push(pr); t.ghost = { path: pr.path, end: null, wind }; t.st.shots++; shotHit = 0;
   t.recoil = 1; shake += 2; settleT = 0; state = 'fly'; drag = null;
   for (let i = 0; i < 12; i++) parts.push({ x: m.x, y: m.y, vx: m.dx * rand(40, 140) + rand(-30, 30), vy: m.dy * rand(40, 140) + rand(-30, 30), t: 0, life: rand(0.5, 1), size: rand(4, 8), kind: 1, col: '' });
@@ -836,6 +845,7 @@ function fire() {
 }
 
 function explode(x, y, w, src) {
+  if (rec && !replay) rec.ev.push({ t: rec.t, x, y, w });
   if (w.quake) { quake(x, y, w); return; }
   if (w.dirt) { // no blast: a ball of earth lands here
     addDirt(x, y, w.r); collapse(x, y, w.r);
@@ -846,6 +856,7 @@ function explode(x, y, w, src) {
   const samples = carve(x, y, w.r);
   if (!samples.length) samples.push(...scene.debris);
   scorch(x, y, w.r);
+  const wetT = tanks.map(t => wetAny && !t.dead && wat[clamp(Math.round(t.x), 0, W - 1)] > 4); // before the blast throws the water out
   if (wetAny) { // a blast in or beside a pool throws the water out
     let thrown = 0;
     for (let c = Math.max(0, (x - w.r) | 0); c <= Math.min(W - 1, (x + w.r) | 0); c++) if (wat[c] > 0.8 && Math.abs(y - (top[c] - wat[c])) < w.r + wat[c]) { thrown += wat[c] * 0.65; wat[c] *= 0.35; }
@@ -855,7 +866,11 @@ function explode(x, y, w, src) {
   for (const t of tanks) {
     if (src && src.owner === t && src.age < 0.15) continue; // point-blank: a buried tank can blast its way out
     const d = Math.hypot(x - t.x, y - (baseY(t) - 10 * TS)), R = w.r + 16;
-    if (d < R) hurt(t, Math.round(w.dmg * Math.min(1, (1 - d / R) * 1.3)));
+    if (d < R) { // a tank sitting in a pool takes half: the water soaks up the blast
+      const wet = wetT[tanks.indexOf(t)];
+      if (wet && !replay) floats.push({ x: t.x, y: t.y - 74, text: 'water cushions it', col: '#bfe6ff', t: 0 });
+      hurt(t, Math.round(w.dmg * Math.min(1, (1 - d / R) * 1.3) * (wet ? 0.5 : 1)));
+    }
   }
   flashes.push({ x, y, r: w.r, t: 0 });
   shake += w.r * 0.22;
@@ -938,7 +953,7 @@ function setSlot(i) {
   try { localStorage.setItem('crater_slots', JSON.stringify(slots)); } catch (e) {}
   score = [0, 0, 0, 0]; cash = [0, 0, 0, 0]; bags = bags.map(newBag); menuBackdrop();
 }
-function toMenu() { state = 'menu'; score = [0, 0, 0, 0]; cash = [0, 0, 0, 0]; bags = bags.map(newBag); }
+function toMenu() { if (replay) endReplay(); state = 'menu'; menuPage = 'main'; score = [0, 0, 0, 0]; cash = [0, 0, 0, 0]; bags = bags.map(newBag); lastShot = null; if (chal) { chal = null; menuBackdrop(); } }
 function buy(i, item) {
   const it = SHOP[item], b = bags[i];
   if (!it || cash[i] < it.price || (it.once && it.once(b))) return false;
@@ -988,11 +1003,13 @@ function beginTurn() {
   if (t.ammo[t.weapon] <= 0) t.weapon = 0;
   state = 'aim'; settleT = 0;
   const nm = names()[turn];
-  banner = { text: isCPU(turn) ? nm + ' is aiming…' : nm === 'You' ? 'Your turn' : nm + '’s turn', col: COLORS[t.slot].body, t: 0 };
+  banner = { text: chal ? 'Shot ' + (chal.shots + 1) + ' of ' + chal.spec.max : isCPU(turn) ? nm + ' is aiming…' : nm === 'You' ? 'Your turn' : nm + '’s turn', col: COLORS[t.slot].body, t: 0 };
   if (isCPU(turn)) planAI();
 }
 function endTurn() {
+  if (rec) { lastShot = rec; rec = null; }
   { const sh = tanks[turn]; if (shotHit > 0) { sh.st.hits++; sh.st.best = Math.max(sh.st.best, shotHit); } shotHit = 0; }
+  if (chal) { chalEnd(); return; }
   const alive = tanks.filter(t => t.hp > 0);
   if (alive.length < 2) {
     winner = alive[0] || null; if (winner) score[winner.id]++;
@@ -1016,6 +1033,127 @@ function cycleWeapon(to) {
   sfx.tick();
 }
 
+// ---------- challenges ----------
+// Twelve levels and a daily one: you against parked target tanks on a seeded field with seeded wind,
+// so everyone starts from the same position. Hit every target in as few shots as you can.
+let chal = null, menuPage = 'main', chalBest = {};
+try { chalBest = JSON.parse(localStorage.getItem('crater_chal')) || {}; } catch (e) {}
+const CH_LEVELS = 12;
+function seeded(a) { return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; }
+const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+function chalSpec(id) {
+  const daily = typeof id === 'string', seed = hashStr('crater:' + id), r = seeded(seed);
+  const lvl = daily ? 5 + Math.floor(r() * 6) : id; // a daily plays like levels 5 to 10
+  const targets = lvl <= 3 ? 1 : lvl <= 8 ? 2 : 3, tough = lvl > 6;
+  const scenes = ['dusk', 'desert', 'tundra', 'volcano', 'moon'];
+  const sc = daily ? scenes[Math.floor(r() * scenes.length)] : scenes[(lvl - 1) % scenes.length];
+  return { id, daily, seed, lvl, targets, scene: sc, weather: lvl <= 2 ? 'clear' : 'random', hp: tough ? 45 : 30,
+    par: tough ? targets * 2 : targets + 1, max: targets * 3 + 3 };
+}
+const chalKey = id => (typeof id === 'string' ? 'd' : 'L') + id;
+const starsFor = (s, n) => n <= s.par ? 3 : n <= s.par + 2 ? 2 : 1;
+const starStr = n => '★'.repeat(n) + '☆'.repeat(3 - n);
+const levelStars = n => { const b = chalBest[chalKey(n)]; return b ? starsFor(chalSpec(n), b) : 0; };
+function withSeed(rng, fn) { const keep = Math.random; Math.random = rng; try { return fn(); } finally { Math.random = keep; } }
+function shotMiss(t, e) { // the closest a plain shell from t can land to e, with the wind as it is now
+  const ty = e.y - 10 * TS, dir = Math.sign(e.x - t.x) || 1;
+  let best = 1e9;
+  const shot = (A, pw) => { const r = simulate(t, A, pw); if (r) best = Math.min(best, Math.hypot(r.x - e.x, r.y - ty)); return r ? (r.x - e.x) * dir : 1e4; };
+  for (let a = 5; a <= 87 && best > 16; a += 2) {
+    const A = dir > 0 ? a : 180 - a;
+    let prev = null, pp = 0;
+    for (let pw = 15; pw <= 100 && best > 16; pw += 5) {
+      const dx = shot(A, pw);
+      if (prev !== null && prev < 0 && dx >= 0) { let lo = pp, hi = pw; for (let k = 0; k < 7; k++) { const mid = (lo + hi) / 2; if (shot(A, mid) < 0) lo = mid; else hi = mid; } }
+      prev = dx; pp = pw;
+    }
+  }
+  return best;
+}
+function startChallenge(id) {
+  if (replay) endReplay();
+  const s = chalSpec(id), keep = [sceneSel, weatherSel, slots];
+  sceneSel = s.scene; weatherSel = s.weather; slots = ['human', 'cpu', s.targets > 1 ? 'cpu' : 'off', s.targets > 2 ? 'cpu' : 'off'];
+  try { // reroll the field (still from the seed) until a plain shell can hit every target from where you start
+    for (let k = 0; k < 10; k++) {
+      withSeed(seeded(k ? hashStr(s.seed + ':' + k) : s.seed), () => { makeTanks(); newWind(true); });
+      if (tanks.slice(1).every(e => shotMiss(tanks[0], e) < 18)) break; // 14 or so is a shell striking the hull
+    }
+  } finally { [sceneSel, weatherSel, slots] = keep; }
+  tanks.forEach((t, i) => { if (i) { t.dummy = true; t.hp = t.disp = t.maxHp = s.hp; t.angle = 90; } });
+  chal = { spec: s, shots: 0, rng: seeded(s.seed ^ 0x9e3779b9), done: null, newBest: false };
+  projs = []; parts = []; flashes = []; floats = []; winner = null; turn = 0; lastShot = null; rec = null; killcam = null;
+  beginTurn();
+}
+function chalEnd() {
+  chal.shots++;
+  const me = tanks[0], left = tanks.filter(t => t.dummy && t.hp > 0).length;
+  const res = me.hp <= 0 ? 'lost' : !left ? 'won' : chal.shots >= chal.spec.max ? 'out' : null;
+  if (!res) { withSeed(chal.rng, () => newWind()); beginTurn(); return; }
+  chal.done = res; state = 'over'; overT = 0;
+  if (res === 'won') {
+    sfx.win();
+    const k = chalKey(chal.spec.id), b = chalBest[k];
+    chal.newBest = !b || chal.shots < b;
+    if (chal.newBest) { chalBest[k] = chal.shots; try { localStorage.setItem('crater_chal', JSON.stringify(chalBest)); } catch (e) {} }
+  }
+}
+function chalLine() {
+  const s = chal.spec;
+  return chal.done === 'won' ? `${chal.shots} shot${chal.shots > 1 ? 's' : ''} · par ${s.par} · ${starStr(starsFor(s, chal.shots))}` : 'not cleared';
+}
+function shareDaily() {
+  const text = 'Crater daily ' + chal.spec.id + ': ' + chalLine().replace(/ · /g, ' ');
+  const url = new URL('../#artillery', location.href).href;
+  const note = (t, c) => floats.push({ x: W / 2, y: H * 0.42, text: t, col: c, t: 0 });
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) { navigator.share({ text, url }).catch(() => {}); return; }
+  if (navigator.clipboard) navigator.clipboard.writeText(text + '\n' + url).then(() => note('Copied — paste it anywhere', '#bff5d0'), () => note('Could not copy', '#ffd6f0'));
+  else note('Could not copy', '#ffd6f0');
+}
+
+// ---------- replay of the last shot ----------
+// Each shot is recorded (the ground before it, then the shells, tanks and blasts frame by frame) and can be
+// watched again in slow motion; afterwards the field is put back exactly as it was.
+let rec = null, lastShot = null, replay = null, ridN = 0;
+const tankPose = t => [t.x, t.y, t.tilt, t.disp, t.dead, t.sink, t.hp];
+function snapTerrain() { return { mask: mask.slice(), pix: pix.slice(), base: base.slice(), top: top.slice(), wat: wat.slice() }; }
+function putTerrain(s) {
+  mask.set(s.mask); pix.set(s.pix); base.set(s.base); top.set(s.top); wat.set(s.wat);
+  wetAny = false; for (let x = 0; x < W; x++) if (wat[x] > 0.05) { wetAny = true; break; }
+  tctx.putImageData(img, 0, 0);
+}
+function startReplay() {
+  if (!lastShot || replay) return;
+  const L = lastShot;
+  replay = { L, t: 0, fi: 0, ei: 0, fake: new Map(), back: { terr: snapTerrain(), loose, tanks, projs, state, overT, shotHit, wind } };
+  tanks = tanks.map(t => ({ ...t, st: { ...t.st } }));
+  L.tanks0.forEach((p, i) => { const t = tanks[i]; [t.x, t.y, t.tilt, t.disp, t.dead, t.sink, t.hp] = p; t.falling = false; t.slide = 0; });
+  putTerrain(L.pre); loose = L.loose ? { ...L.loose, hit: L.loose.hit.slice() } : null;
+  projs = []; parts = []; flashes = []; floats = []; wind = L.wind; killcam = null; state = 'replay';
+  banner = { text: 'Replay', col: '#bfe6ff', t: 0 };
+}
+function replayStep(dt) {
+  const R = replay, L = R.L, end = L.frames.length ? L.frames[L.frames.length - 1].t : 0;
+  R.t += dt * 0.6; // slow motion
+  while (R.ei < L.ev.length && L.ev[R.ei].t <= R.t) { const e = L.ev[R.ei++]; explode(e.x, e.y, e.w); }
+  while (R.fi < L.frames.length - 1 && L.frames[R.fi + 1].t <= R.t) R.fi++;
+  const f = L.frames[R.fi];
+  if (f) {
+    f.k.forEach((p, i) => { const t = tanks[i]; [t.x, t.y, t.tilt, t.disp, t.dead, t.sink, t.hp] = p; });
+    projs = R.fi === L.frames.length - 1 ? [] : f.p.map(([id, x, y, w]) => {
+      let p = R.fake.get(id); if (!p) { p = { x, y, w, trail: [] }; R.fake.set(id, p); }
+      p.x = x; p.y = y; p.trail.push(x, y); if (p.trail.length > 40) p.trail.splice(0, 2); return p;
+    });
+  }
+  if (R.t > end + 1.2) endReplay();
+}
+function endReplay() {
+  const b = replay.back; replay = null;
+  putTerrain(b.terr); loose = b.loose; tanks = b.tanks; projs = b.projs; state = b.state; overT = Math.max(b.overT, 1);
+  killcam = null; shotHit = b.shotHit; wind = b.wind; shake = 0; banner = null; parts = []; flashes = []; floats = [];
+}
+
 // ---------- update ----------
 const keys = {};
 function update(dt) {
@@ -1026,6 +1164,7 @@ function update(dt) {
   skyFlash = Math.max(0, skyFlash - dt * 2.5); if (bolt) { bolt.t += dt; if (bolt.t > 0.35) bolt = null; }
   if (weather === 'rain' && state === 'aim' && !killcam) { lightT -= dt; if (lightT <= 0) { lightT = rand(9, 18); strike(); } }
   for (const c of clouds) { c.x += (wind * 4 + 4) * c.s * dt; if (c.x > W + 160) c.x = -160; if (c.x < -160) c.x = W + 160; }
+  if (state === 'replay') { replayStep(dt); fxStep(dt); return; }
   if (humanAim()) {
     const rate = (k, d) => keys[k] !== undefined && (keys[k] += dt) > 0.25 ? d * dt : 0;
     adjust(rate('ArrowLeft', 40) - rate('ArrowRight', 40), rate('ArrowUp', 35) - rate('ArrowDown', 35));
@@ -1120,6 +1259,18 @@ function update(dt) {
     }
     if (t.dead && Math.random() < dt * 14) parts.push({ x: t.x + rand(-6, 6), y: t.y - 16, vx: rand(-6, 6) + wind * 2, vy: rand(-40, -20), t: 0, life: rand(1, 2), size: rand(4, 8), kind: 1, col: '' });
   }
+  fxStep(dt);
+  if (rec && state === 'fly' && rec.frames.length < 4000) {
+    rec.t += dt;
+    rec.frames.push({ t: rec.t, p: projs.map(p => [p.rid || (p.rid = ++ridN), p.x, p.y, p.w]), k: tanks.map(tankPose) });
+  }
+  if (state === 'fly') {
+    if (!projs.length && !loose && tanks.every(t => !t.falling && !t.slide && grounded(t))) { settleT += dt; if (settleT > 0.9) endTurn(); }
+    else settleT = 0;
+  }
+  if (state === 'over') overT += dt;
+}
+function fxStep(dt) {
   // particles
   for (const q of parts) {
     q.t += dt;
@@ -1135,11 +1286,6 @@ function update(dt) {
   flashes = flashes.filter(f => f.t < 0.5);
   for (const f of floats) { f.t += dt; f.y -= 24 * dt; }
   floats = floats.filter(f => f.t < 1.3);
-  if (state === 'fly') {
-    if (!projs.length && !loose && tanks.every(t => !t.falling && !t.slide && grounded(t))) { settleT += dt; if (settleT > 0.9) endTurn(); }
-    else settleT = 0;
-  }
-  if (state === 'over') overT += dt;
 }
 
 // ---------- weather ----------
@@ -1327,7 +1473,7 @@ function drawHUD() {
       ctx.textAlign = 'right'; ctx.fillStyle = '#ffd98a'; ctx.font = font(10 * u, 700); ctx.fillText('★ ' + score[i], x + pw - 8 * u, y + 10.5 * u);
       const bx = x + 8 * u, by = y + 18 * u, bw = pw - 16 * u, bh = 8 * u;
       ctx.fillStyle = 'rgba(0,0,0,0.45)'; rr(bx, by, bw, bh, bh / 2); ctx.fill();
-      const f = clamp(t.disp / 100, 0, 1);
+      const f = clamp(t.disp / (t.maxHp || 100), 0, 1);
       if (f > 0.01) { ctx.fillStyle = t.hp < 30 ? '#ff4d5e' : c.bar; rr(bx, by, Math.max(bh, bw * f), bh, bh / 2); ctx.fill(); }
       ctx.fillStyle = '#fff'; ctx.font = font(7.5 * u, 800); ctx.fillText(Math.ceil(t.hp) + ' HP', bx + bw - 3 * u, by + bh / 2 + 0.5);
       ctx.globalAlpha = 1;
@@ -1346,7 +1492,7 @@ function drawHUD() {
     ctx.fillText('★ ' + score[i], x + pw - 10 * u, y + 13.5 * u);
     const bx = x + 10 * u, by = y + 24 * u, bw = pw - 20 * u, bh = 10 * u;
     ctx.fillStyle = 'rgba(0,0,0,0.45)'; rr(bx, by, bw, bh, bh / 2); ctx.fill();
-    const f = clamp(t.disp / 100, 0, 1);
+    const f = clamp(t.disp / (t.maxHp || 100), 0, 1);
     if (f > 0.01) { ctx.fillStyle = t.hp < 30 ? '#ff4d5e' : c.bar; rr(bx, by, Math.max(bh, bw * f), bh, bh / 2); ctx.fill(); }
     ctx.fillStyle = '#fff'; ctx.font = font(9 * u, 800); ctx.textAlign = 'right';
     ctx.fillText(Math.ceil(t.hp) + ' HP', bx + bw - 4 * u, by + bh / 2 + 0.5);
@@ -1486,6 +1632,12 @@ function render() {
     if (state === 'menu') drawMenu(up); else drawShop(up);
   }
   if (state === 'over') drawOver();
+  if (state === 'replay') {
+    const t = 'REPLAY · tap to skip';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; fitFont(t, W * 0.6, 20 * ui, 800);
+    ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(20,10,36,0.8)'; ctx.strokeText(t, W / 2, 74 * ui);
+    ctx.fillStyle = Math.floor(time * 2) % 2 ? '#bfe6ff' : '#ffffff'; ctx.fillText(t, W / 2, 74 * ui);
+  }
   ctx.restore();
 }
 function elev(a) { return a <= 90 ? a : 180 - a; }
@@ -1499,6 +1651,7 @@ function title(text, y, size) {
   ctx.fillStyle = g; ctx.fillText(text, W / 2, y);
 }
 function drawMenu(up) {
+  if (menuPage === 'levels') { drawLevels(up); return; }
   let k = Math.min(ui, 1.45);
   const tsOf = k => 104 * Math.min(k, 1.2), need = k => 16 + tsOf(k) + 262 * k;
   while (k > 0.7 && need(k) > H - 6 + up) k -= 0.05; // shrink to fit short screens
@@ -1517,7 +1670,10 @@ function drawMenu(up) {
   });
   const y2 = y1 + sh + 12 * k, ph2 = 64 * k, act = activeSlots(), hum = act.filter(o => o.k === 'human').length;
   const sub = act.length + ' tanks · ' + (hum === 0 ? 'CPUs only' : hum === act.length ? 'hot-seat' : hum + ' human' + (hum > 1 ? 's' : ''));
-  button(W / 2 - 170 * k, y2, 340 * k, ph2, 'Play  ·  ' + sub, () => startMatch(), ['#ff9a6a', '#d84a40']);
+  const cbw = 128 * k, pw = TW - 2 * (cbw + 8), done = [...Array(CH_LEVELS)].filter((_, n) => levelStars(n + 1)).length;
+  button(L0, y2, pw, ph2, 'Play  ·  ' + sub, () => startMatch(), ['#ff9a6a', '#d84a40']);
+  button(L0 + pw + 8, y2, cbw, ph2, chalBest[chalKey(today())] ? 'Daily ✓' : 'Daily', () => startChallenge(today()), ['#6fd0a0', '#2f8a5c']);
+  button(L0 + pw + 16 + cbw, y2, cbw, ph2, 'Levels ' + done + '/' + CH_LEVELS, () => { menuPage = 'levels'; }, ['#6fb0e0', '#3a6aa0']);
   const chh = 40 * k, y3 = y2 + ph2 + 16 * k, cw2 = (bw - 12) / 3, cx0 = W / 2 + gap / 2;
   ['easy', 'normal', 'hard'].forEach((d, i) => button(cx0 + i * (cw2 + 6), y3, cw2, chh, 'CPU ' + DIFF[d].label, () => { diff = d; try { localStorage.setItem('crater_diff', d); } catch (e) {} },
     d === diff ? ['#ffd27a', '#e08a3c'] : ['#5a4580', '#3a2a5c']));
@@ -1534,11 +1690,52 @@ function drawMenu(up) {
   const outline = (t, x, y) => { ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(20,10,36,0.8)'; ctx.strokeText(t, x, y); ctx.fillText(t, x, y); };
   ctx.fillStyle = '#ffe9c4'; ctx.textAlign = 'left'; fitFont(wd, bw + 10, 15 * k, 600); outline(wd, cx0 + 4, wy2 + chh / 2 + 1);
   ctx.textAlign = 'center';
-  const l1 = 'Keys: ←→ angle · ↑↓ power · Space fire · Tab/1-6 weapon · A/D drive · S scenery · W weather';
+  const l1 = 'Keys: ←→ angle · ↑↓ power · Space fire · Tab/1-6 weapon · A/D drive · S scenery · W weather · C daily · L levels';
   const l2 = 'Touch: drag from your tank to aim, release to fire. Your last shot stays marked.';
   const portrait = ch > cw * 1.1, l3 = 'Tip: turn your phone sideways for a bigger battlefield';
   const lines = portrait ? [[l2, '#efe2ff'], [l3, '#ffd27a']] : [[l1, '#efe2ff'], [l2, '#efe2ff']];
   lines.forEach(([t, c], i) => { const y = wy2 + chh + (30 + 26 * i) * k; if (y > H - 8 + up) return; ctx.fillStyle = c; fitFont(t, W * 0.92, 17 * k, 600); outline(t, W / 2, y); });
+}
+function drawLevels(up) {
+  const cols = 4, rows = Math.ceil(CH_LEVELS / cols);
+  let k = Math.min(ui, 1.4);
+  const need = k => 150 * k + rows * 72 * k + 80 * k;
+  while (k > 0.6 && need(k) > H + up - 6) k -= 0.05;
+  ctx.fillStyle = 'rgba(16,8,30,0.72)'; ctx.fillRect(0, -up, W, H + up);
+  title('Challenges', 50 * k, 64 * k);
+  const sub = 'Hit every target in as few shots as you can. Same field and wind for everyone.';
+  ctx.fillStyle = '#f3d9ff'; ctx.textAlign = 'center'; fitFont(sub, W * 0.9, 18 * k, 600); ctx.fillText(sub, W / 2, 50 * k + 50 * k);
+  const gw = Math.min(200 * k, (W * 0.94 - (cols - 1) * 12) / cols), gh = 60 * k, x0 = W / 2 - (cols * gw + (cols - 1) * 12) / 2, y0 = 130 * k;
+  for (let n = 1; n <= CH_LEVELS; n++) {
+    const i = n - 1, x = x0 + (i % cols) * (gw + 12), y = y0 + Math.floor(i / cols) * (gh + 12 * k), st = levelStars(n), sp = chalSpec(n);
+    const pal = { dusk: ['#ff9a6a', '#b0483c'], desert: ['#e8b86a', '#a8742c'], tundra: ['#8fc8e8', '#4a7aa8'], volcano: ['#e86a4a', '#8a2a1c'], moon: ['#a8a0c8', '#5a5480'] }[sp.scene];
+    button(x, y, gw, gh, n + '   ' + (st ? starStr(st) : sp.targets + ' target' + (sp.targets > 1 ? 's' : '')), () => startChallenge(n), pal);
+  }
+  const yb = y0 + rows * (gh + 12 * k) + 6 * k;
+  button(W / 2 - 110 * k, Math.min(yb, H + up - 62 * k), 220 * k, 54 * k, 'Back', () => { menuPage = 'main'; }, ['#7b62b0', '#45306e']);
+}
+function drawChalOver() {
+  const a = clamp(overT * 2, 0, 1), k = Math.min(ui, 1.45), s = chal.spec, won = chal.done === 'won';
+  ctx.globalAlpha = a;
+  ctx.fillStyle = 'rgba(16,8,30,0.6)'; ctx.fillRect(0, 0, W, H);
+  const head = won ? (chal.shots <= s.par ? 'Bullseye!' : 'Cleared!') : chal.done === 'lost' ? 'Blown up!' : 'Out of shots';
+  title(head, 140, 80 * Math.min(k, 1.3));
+  const left = tanks.filter(t => t.dummy && t.hp > 0).length, best = chalBest[chalKey(s.id)];
+  const lines = [
+    [(s.daily ? 'Daily challenge · ' + s.id : 'Level ' + s.id + ' of ' + CH_LEVELS) + ' · ' + scene.label + (weather !== 'none' ? ' · ' + WX.label : ''), '#c8b6ea', 18],
+    [won ? chalLine() : left + ' target' + (left > 1 ? 's' : '') + ' left', '#ffe9c4', 30],
+    [won && chal.newBest ? 'New best!' : best ? 'Best: ' + best + ' shot' + (best > 1 ? 's' : '') + ' ' + starStr(starsFor(s, best)) : '', '#ffd27a', 18]];
+  let y = 140 + 66 * Math.min(k, 1.3);
+  ctx.textAlign = 'center';
+  for (const [t, c, sz] of lines) { if (t) { ctx.fillStyle = c; fitFont(t, W * 0.86, sz * k, 700); ctx.fillText(t, W / 2, y); } y += (sz + 12) * k; }
+  const items = [['Retry', () => startChallenge(s.id), ['#ff9a6a', '#d84a40']]];
+  if (won && !s.daily && s.id < CH_LEVELS) items.unshift(['Next level', () => startChallenge(s.id + 1), ['#6fd0a0', '#2f8a5c']]);
+  if (s.daily) items.push(['Share', shareDaily, ['#6fd0a0', '#2f8a5c']]);
+  if (lastShot) items.push(['Replay shot', startReplay, ['#6fb0e0', '#3a6aa0']]);
+  items.push(['Menu', toMenu, ['#7b62b0', '#45306e']]);
+  const gap = 14, bw = Math.min(200 * k, (W * 0.96 - gap * (items.length - 1)) / items.length), bh = 60 * k, by = Math.min(y + 8 * k, H - bh - 12);
+  items.forEach(([lab, act, col], i) => button(W / 2 - (items.length * bw + (items.length - 1) * gap) / 2 + i * (bw + gap), by, bw, bh, lab, act, col));
+  ctx.globalAlpha = 1;
 }
 function drawShop(up = 0) {
   const i = shopper, t = tanks[i], c = COLORS[t.slot], nm = names()[i], b = bags[i];
@@ -1567,6 +1764,7 @@ function drawShop(up = 0) {
   button(W / 2 - 150 * k, Math.min(yb + 18 * k, H + up - 70 * k), 300 * k, 60 * k, more ? 'Done · next player' : 'Start round', () => nextShopper(i + 1), ['#ff9a6a', '#d84a40']);
 }
 function drawOver() {
+  if (chal) { drawChalOver(); return; }
   const a = clamp(overT * 2, 0, 1), k = Math.min(ui, 1.45);
   ctx.globalAlpha = a;
   ctx.fillStyle = 'rgba(16,8,30,0.55)'; ctx.fillRect(0, 0, W, H);
@@ -1585,9 +1783,10 @@ function drawOver() {
   }
   { const ln = (tanks.some(t => t.cpu) ? 'CPU: ' + DIFF[diff].label + ' · ' : '') + scene.label + (sceneSel === 'random' ? ' (random)' : '') + (weather !== 'none' ? ' · ' + WX.label : '');
     ctx.fillStyle = '#9d8cc0'; fitFont(ln, W * 0.6, 14 * k, 600); ctx.fillText(ln, W / 2, y + 2); }
-  const bw = 230 * k, bh = 64 * k, gap = 30, by = Math.min(y + 24 * k, H - bh - 12);
-  button(W / 2 - gap / 2 - bw, by, bw, bh, tanks.some(t => !t.cpu) ? 'Shop & next round' : 'Next round', nextRound, ['#ff9a6a', '#d84a40']);
-  button(W / 2 + gap / 2, by, bw, bh, 'Menu', toMenu, ['#7b62b0', '#45306e']);
+  const bw = 230 * k, bh = 64 * k, gap = 24, by = Math.min(y + 24 * k, H - bh - 12), rw = lastShot ? 190 * k : 0, x0 = W / 2 - (bw * 2 + rw + gap * (rw ? 2 : 1)) / 2;
+  button(x0, by, bw, bh, tanks.some(t => !t.cpu) ? 'Shop & next round' : 'Next round', nextRound, ['#ff9a6a', '#d84a40']);
+  if (lastShot) button(x0 + bw + gap, by, rw, bh, 'Replay shot', startReplay, ['#6fb0e0', '#3a6aa0']);
+  button(x0 + bw + rw + gap * (rw ? 2 : 1), by, bw, bh, 'Menu', toMenu, ['#7b62b0', '#45306e']);
   ctx.globalAlpha = 1;
 }
 
@@ -1626,6 +1825,7 @@ function aimAt(p) {
 canvas.addEventListener('pointerdown', e => {
   ensureAudio(); e.preventDefault();
   const p = toLogical(e);
+  if (state === 'replay') { endReplay(); return; }
   for (const b of uiButtons) if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) { sfx.tick(); b.act(); return; }
   if (humanAim()) {
     const pv = pivot(tanks[turn]);
@@ -1680,7 +1880,22 @@ window.addEventListener('keydown', e => {
   ensureAudio();
   if (e.repeat) return;
   if (k === 'm' || k === 'M') { setMuted(!muted); return; }
+  if (state === 'replay') { endReplay(); return; }
+  if (state === 'menu' && menuPage === 'levels') {
+    if (k === 'Escape' || k === 'Backspace') menuPage = 'main';
+    else if (k >= '1' && k <= '9' && k.length === 1) startChallenge(+k);
+    return;
+  }
+  if (state === 'over' && chal) {
+    const s = chal.spec;
+    if ((k === 'Enter' || k === ' ') && overT > 0.6) startChallenge(chal.done === 'won' && !s.daily && s.id < CH_LEVELS ? s.id + 1 : s.id);
+    else if (k === 'r' || k === 'R') startReplay(); else if (k === 'Escape') toMenu();
+    return;
+  }
+  if (state === 'over' && (k === 'r' || k === 'R')) { startReplay(); return; }
   if (state === 'menu') {
+    if (k === 'c' || k === 'C') { startChallenge(today()); return; }
+    if (k === 'l' || k === 'L') { menuPage = 'levels'; return; }
     if (k === '1') startMatch(['human', 'human', 'off', 'off']); else if (k === '2') startMatch(['human', 'cpu', 'off', 'off']);
     else if (k === 'Enter' || k === ' ') startMatch();
     else if (k === 's' || k === 'S' || k === 'ArrowRight') cycleScene(1); else if (k === 'ArrowLeft') cycleScene(-1);
@@ -1729,7 +1944,15 @@ if (/[?&]test\b/.test(location.search)) window.__crater = {
   start: preset => startMatch(preset), next: () => nextRound(), menu: () => toMenu(),
   setScene: k => { sceneSel = k; menuBackdrop(); }, scenes: () => SCENE_KEYS.slice(), setWeather: k => { weatherSel = k; },
   hold: on => { testHold = !!on; },
-  run: (sec, dt = 1 / 60) => { for (let t = 0; t < sec && state !== 'over'; t += dt) update(dt); return state; }
+  run: (sec, dt = 1 / 60) => { for (let t = 0; t < sec && state !== 'over'; t += dt) update(dt); return state; },
+  play: (sec, dt = 1 / 60) => { for (let t = 0; t < sec; t += dt) update(dt); return state; },
+  challenge: id => startChallenge(id), get chal() { return chal && { done: chal.done, shots: chal.shots, spec: chal.spec }; },
+  shoot: (angle, power, weapon = 0) => { const t = tanks[turn]; t.angle = angle; t.power = power; t.weapon = weapon; fire(); return state; },
+  wind: () => wind, replay: () => startReplay(), get hasReplay() { return !!lastShot; },
+  dmg: (i, d) => hurt(tanks[i], d), pour: (x0, x1, d) => { for (let x = x0; x <= x1; x++) wat[x] = d; wetAny = true; },
+  drive: (dir, sec, i = turn) => { const t = tanks[i], x = t.x; for (let s = 0; s < sec; s += 1 / 60) drive(t, dir, 1 / 60); return t.x - x; },
+  blast: (x, y) => explode(x, y, WEAPONS[0]),
+  miss: i => shotMiss(tanks[0], tanks[i])
 };
 let last = performance.now();
 function frame(now) {

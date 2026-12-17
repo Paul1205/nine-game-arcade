@@ -156,7 +156,7 @@ const G=[
  {id:'hex-defense',n:'Hex Defense',d:'Build the maze the enemies must walk. Survive 20 waves.',t:'Strategy · tower defense',c:'#8bd450',i:'<path d="M15 3l10 6v12l-10 6-10-6V9z" fill="none" stroke="#fff" stroke-width="2.5"/><circle cx="15" cy="15" r="3.5" fill="#fff"/>'},
  {id:'merchants-ledger',n:"Merchant's Ledger",d:'Six towns, seven goods, sixty days. Buy low, haul, get rich.',t:'Trading · turn-based',c:'#e0b04a',i:'<circle cx="15" cy="15" r="10" fill="none" stroke="#fff" stroke-width="2.5"/><path d="M15 9v12M12 12h5a2 2 0 010 4h-4a2 2 0 000 4h5" fill="none" stroke="#fff" stroke-width="2"/>'},
  {id:'deckbuilder',n:'Ember Hollow',d:'Ten depths, one deck. Draft, temper and fight your way down.',t:'Cards · roguelike',c:'#ff5a5f',i:'<rect x="6" y="5" width="13" height="19" rx="2" fill="none" stroke="#fff" stroke-width="2" transform="rotate(-10 12 14)"/><rect x="11" y="6" width="13" height="19" rx="2" fill="#fff" transform="rotate(8 17 15)"/>'},
- {id:'artillery',n:'Crater',d:'Artillery on ground that blows apart. Mind the wind.',t:'2 players · or vs CPU',c:'#c58cff',i:'<path d="M3 24c5-6 9-2 12-5s7-4 12 0v4H3z" fill="#fff"/><path d="M8 19l8-9" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>'},
+ {id:'artillery',n:'Crater',d:'Artillery on ground that blows apart. Mind the wind.',t:'2–4 players · daily challenge',c:'#c58cff',i:'<path d="M3 24c5-6 9-2 12-5s7-4 12 0v4H3z" fill="#fff"/><path d="M8 19l8-9" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>'},
  {id:'sand',n:'Sandglass',d:'Pour sand, water, oil, fire and lava and watch them react.',t:'Toy · falling sand',c:'#ffd27a',i:'<path d="M8 4h14M8 26h14M10 4c0 7 10 7 10 11s-10 4-10 11h10c0-7-10-7-10-11s10-4 10-11" fill="none" stroke="#fff" stroke-width="2"/>'}
 ];
 const $=id=>document.getElementById(id);
@@ -182,7 +182,7 @@ const REC={
  'merchants-ledger':()=>{const b=num('merchantsLedger.best.v1'),sv=json('merchantsLedger.save.v1',null),p=[];
    if(sv&&sv.day)p.push(`Trip in progress · day ${sv.day}`);if(b)p.push('Best '+fmtN(b)+' gold');return p.join(' · ')},
  'deckbuilder':()=>{const b=num('emberHollow.best');return b>10?'Conquered the Hollow ✓':b?`Best: depth ${b} of 10`:''},
- 'artillery':()=>{const d=ls('crater_diff');return d?'CPU: '+d:''},
+ 'artillery':()=>{let c={};try{c=JSON.parse(ls('crater_chal'))||{}}catch(e){}const n=Object.keys(c).filter(k=>k[0]==='L').length,d=new Date(),t='d'+d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');return [n?'Levels '+n+'/12':'',c[t]?'Daily done in '+c[t]:''].filter(Boolean).join(' · ')||(ls('crater_diff')?'CPU: '+ls('crater_diff'):'')},
  'sand':()=>''
 };
 const rec=g=>{try{return REC[g.id]()}catch(e){return ''}};
