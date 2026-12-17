@@ -1,0 +1,7 @@
+{
+  "name": "arcade-tests",
+  "private": true,
+  "description": "Browser smoke tests for the arcade",
+  "scripts": { "test": "node run.js" },
+  "devDependencies": { "playwright": "1.63.0" }
+}

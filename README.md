@@ -33,3 +33,18 @@ Then visit http://localhost:8000. Each game also runs on its own: open any file 
 - Scores and progress are saved in the browser's `localStorage`; the launcher reads them to show your records beside each game.
 - `sw.js` is the service worker; `manifest.webmanifest` and `icons/` make the arcade installable. Add any new game file to the `FILES` list in `sw.js` so it is cached for offline play.
 - Everything works with touch, mouse and keyboard, from phone to desktop widths.
+
+## Tests
+
+`tests/run.js` is a browser smoke test (Playwright with Chromium). It runs on every pull request through `.github/workflows/tests.yml` and checks:
+
+- every game loads and takes taps and keys without a script error, on a phone held upright, a phone sideways and a desktop;
+- every title screen's start button can be reached on a phone held sideways in the browser (the tightest layout, about 740×240 inside the launcher), either on screen or by scrolling;
+- nothing scrolls sideways, the launcher opens every game, and `sw.js` and the manifest only name files that exist;
+- Crater plays five whole CPU matches (2, 3 and 4 tanks, several sceneries and weathers) through a hook that only exists with `?test` in the URL, then starts the next round.
+
+To run it locally:
+
+```bash
+cd tests && npm install && npx playwright install chromium && node run.js
+```
