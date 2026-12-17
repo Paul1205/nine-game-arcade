@@ -217,6 +217,51 @@ button:focus-visible{outline:3px solid var(--brass-hi);outline-offset:2px}
   .goal{padding:6px 0}
   .infobar{margin:2px 0 4px}
 }
+/* phone sideways: ladder on the left, header, buttons and keyboard on the right */
+@media (orientation:landscape) and (max-height:460px){
+  #app{max-width:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);grid-template-rows:auto auto auto auto minmax(0,1fr);column-gap:14px;padding:6px 10px calc(6px + env(safe-area-inset-bottom))}
+  .board{grid-column:1;grid-row:1/-1}
+  .hdr,.infobar,.msg,.ctrls,.kb{grid-column:2}
+  .kb{align-self:end;gap:5px}
+  :root{--tile:36px;--tgap:6px;--rung:44px}
+  .rungs{background:
+    linear-gradient(90deg,var(--wood-lo),var(--wood-hi) 40%,var(--wood) 70%,var(--wood-lo)) var(--railL) 0/12px 100% no-repeat,
+    linear-gradient(90deg,var(--wood-lo),var(--wood-hi) 40%,var(--wood) 70%,var(--wood-lo)) calc(100% - var(--railL)) 0/12px 100% no-repeat,
+    repeating-linear-gradient(0deg,transparent 0 16px,#4d2f16 16px 17px,var(--wood) 17px 25px,#4d2f16 25px 27px,transparent 27px var(--rung)) 50% 100%/calc(var(--tile)*4 + var(--tgap)*3 + 32px) 100% no-repeat;
+    background-attachment:local,local,local}
+  .key{height:38px;font-size:16px}
+  .key.wide{font-size:12px}
+  .goal{padding:6px 0}
+  .ctrls{margin:2px 0 6px}
+  .cbtn{min-height:38px;font-size:13px}
+  .msg{min-height:18px;margin:2px;font-size:13px}
+  .card{padding:16px 18px 30px}
+  .card h1{font-size:26px;margin-bottom:10px}
+  .card p{font-size:14px;margin-bottom:8px}
+  .ex{margin:4px 0 8px}
+  .big{min-height:44px}
+}
+@media (orientation:landscape) and (max-height:300px){
+  #app{padding:4px 8px}
+  .infobar{display:none}
+  :root{--tile:30px;--tgap:5px;--rung:36px}
+  .rungs{background:
+    linear-gradient(90deg,var(--wood-lo),var(--wood-hi) 40%,var(--wood) 70%,var(--wood-lo)) var(--railL) 0/10px 100% no-repeat,
+    linear-gradient(90deg,var(--wood-lo),var(--wood-hi) 40%,var(--wood) 70%,var(--wood-lo)) calc(100% - var(--railL)) 0/10px 100% no-repeat,
+    repeating-linear-gradient(0deg,transparent 0 13px,#4d2f16 13px 14px,var(--wood) 14px 21px,#4d2f16 21px 22px,transparent 22px var(--rung)) 50% 100%/calc(var(--tile)*4 + var(--tgap)*3 + 28px) 100% no-repeat;
+    background-attachment:local,local,local}
+  .goal .tag{display:none}
+  .rung .num{display:none}
+  .hdr{min-height:40px;gap:6px}
+  .iconbtn{width:38px;height:38px}
+  .clock{font-size:18px;padding:3px 8px;min-width:64px}
+  .score b{font-size:17px}
+  .key{height:33px;font-size:14px}
+  .kb{gap:4px}.kr{gap:4px}
+  .cbtn{min-height:32px}
+  .ctrls{margin:0 0 4px;gap:6px}
+  .msg{min-height:16px;font-size:12px;margin:1px}
+}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important}}
 </style>
 </head>

@@ -110,6 +110,14 @@ iframe{flex:1;width:100%;border:0;background:#000;display:block}
  .bar button{min-height:30px;padding:0 10px;font-size:13px}
  .bar .grec{display:none}
 }
+/* very short landscape (a phone sideways in the browser): the bar becomes a slim column of icons on the left */
+@media(max-height:300px) and (orientation:landscape){
+ body.playing main{flex-direction:row}
+ body.playing .bar{flex-direction:column;justify-content:flex-start;min-height:0;width:46px;padding:4px;gap:4px;border-bottom:0;border-right:1px solid var(--line)}
+ body.playing .bar .name,body.playing .bar .lb{display:none}
+ body.playing .bar button{width:38px;min-height:38px;padding:0;font-size:17px;display:grid;place-items:center}
+ body.playing #fs:not([hidden]){display:grid}
+}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -124,10 +132,10 @@ iframe{flex:1;width:100%;border:0;background:#000;display:block}
 </aside>
 <main>
  <div class="bar" id="bar" hidden>
-  <button id="back" type="button">&#8592; Games</button>
+  <button id="back" type="button" title="All games"><span class="ic">&#8592;</span><span class="lb"> Games</span></button>
   <span class="name"><span class="dot" id="dot"></span><span id="now"></span><span class="grec" id="grec"></span></span>
-  <button id="restart" type="button" title="Restart this game">&#8635; Restart</button>
-  <button id="fs" type="button" title="Full screen" hidden>&#x26F6; Full screen</button>
+  <button id="restart" type="button" title="Restart this game"><span class="ic">&#8635;</span><span class="lb"> Restart</span></button>
+  <button id="fs" type="button" title="Full screen" hidden><span class="ic">&#x26F6;</span><span class="lb"> Full screen</span></button>
  </div>
  <section class="home" id="home">
   <p class="kick">Insert coin</p>

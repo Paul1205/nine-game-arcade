@@ -1721,11 +1721,21 @@ function syncBar() {
 $('mute').classList.toggle('m', muted);
 menuBackdrop();
 layout();
+// test hook, only with ?test in the URL: CI drives whole CPU matches through it, far faster than real time
+let testHold = false;
+if (/[?&]test\b/.test(location.search)) window.__crater = {
+  get state() { return state; }, get turn() { return turn; }, get weather() { return weather; },
+  tanks: () => tanks.map(t => ({ hp: t.hp, x: t.x, y: t.y, cpu: !!t.cpu })), score: () => score.slice(),
+  start: preset => startMatch(preset), next: () => nextRound(), menu: () => toMenu(),
+  setScene: k => { sceneSel = k; menuBackdrop(); }, scenes: () => SCENE_KEYS.slice(), setWeather: k => { weatherSel = k; },
+  hold: on => { testHold = !!on; },
+  run: (sec, dt = 1 / 60) => { for (let t = 0; t < sec && state !== 'over'; t += dt) update(dt); return state; }
+};
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(1 / 30, Math.max(0, (now - last) / 1000)); last = now;
   if (killcam) { killcam.t += dt; if (killcam.t > 1.9) killcam = null; }
-  update(killcam && killcam.t < 1.3 ? dt * 0.3 : dt); render(); syncBar(); wxAudio();
+  if (!testHold) update(killcam && killcam.t < 1.3 ? dt * 0.3 : dt); render(); syncBar(); wxAudio();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
