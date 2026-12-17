@@ -212,6 +212,18 @@ function offlineListTest() {
   for (const ic of man.icons) check(fs.existsSync(path.join(ROOT, ic.src)), 'manifest icon exists', ic.src);
 }
 
+async function craterPortraitTest(browser, base) { // portrait phone: sky above the field, HUD at the top
+  const { ctx, page, errors } = await open(browser, `${base}/games/artillery.html?test`, SIZES.phone, true);
+  await page.evaluate(() => { const c = window.__crater; c.setScene('dusk'); c.setWeather('rain'); c.start(['human', 'cpu', 'off', 'off']); });
+  await page.waitForTimeout(400);
+  const L = await page.evaluate(() => window.__crater.layout);
+  check(L.skyUp > 600 && L.hud === 'top', 'crater portrait puts the HUD in the sky above the field', JSON.stringify(L));
+  check(!L.names.some(n => /CPU/.test(n)) && L.names[0] === 'You', 'crater opponents are named bots, not CPU', L.names.join(', '));
+  await page.evaluate(() => { const c = window.__crater; if (!c.tanks()[c.turn].cpu) c.shoot(85, 100); });
+  await page.waitForTimeout(1500); // real frames: a shell climbing through the portrait sky
+  check(errors.length === 0, 'crater portrait no errors', errors.slice(0, 3).join(' | '));
+  await ctx.close();
+}
 async function craterTests(browser, base) {
   const { ctx, page, errors } = await open(browser, `${base}/games/artillery.html?test`, SIZES.desktop, false);
   const ok = await page.evaluate(() => !!window.__crater);
@@ -294,6 +306,7 @@ async function craterTests(browser, base) {
   try {
     offlineListTest();
     await craterTests(browser, base);
+    await craterPortraitTest(browser, base);
     await launcherTests(browser, base);
     await backupTest(browser, base);
     await gamepadTests(browser, base);
