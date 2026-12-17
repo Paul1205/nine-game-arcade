@@ -34,6 +34,14 @@ Then visit http://localhost:8000. Each game also runs on its own: open any file 
 - **Back up or move records:** the link under the intro (or at the bottom of the game list on phones) gives a code, or a `.json` file, holding every arcade key in `localStorage` (prefixes listed in `KEEP` in `index.html`). Load it on another device to carry scores, unlocked levels and saved games over. Records for the same games are replaced; nothing else on the site is touched. Add a new game's storage prefix to `KEEP`.
 - `sw.js` is the service worker; `manifest.webmanifest` and `icons/` make the arcade installable. Add any new game file to the `FILES` list in `sw.js` so it is cached for offline play.
 - Everything works with touch, mouse and keyboard, from phone to desktop widths.
+- **Gamepads** (any controller the browser reports with the standard layout; press a button once so the browser notices it):
+
+  | Game | Controls |
+  |---|---|
+  | Crater | stick/d-pad: angle and power · A: fire, start, next · X: weapon · LB/RB: drive · Y: replay · Start: Enter · Select: menu |
+  | Gravity Well | any face button: flip (or hold, in hold mode) · Start: pause |
+  | Lantern | stick/d-pad: walk · A: flare · Start: pause |
+  | Chain Reaction | stick/d-pad: aim · A: spark · Y: retry/replay · Start: pause |
 
 ## Tests
 
@@ -43,6 +51,7 @@ Then visit http://localhost:8000. Each game also runs on its own: open any file 
 - every title screen's start button can be reached on a phone held sideways in the browser (the tightest layout, about 740×240 inside the launcher), either on screen or by scrolling;
 - nothing scrolls sideways, the launcher opens every game, and `sw.js` and the manifest only name files that exist;
 - records survive a round trip through the backup code, junk codes are rejected, and keys from other sites on the same origin stay out;
+- a simulated gamepad starts, drives, aims and fires in Crater, and starts or moves in Gravity Well, Chain Reaction and Lantern;
 - Crater plays five whole CPU matches (2, 3 and 4 tanks, several sceneries and weathers) through a hook that only exists with `?test` in the URL, then starts the next round.
 - Crater's challenges: the daily is identical on every run and changes with the date; all 12 levels play to an end; the replay restores the field exactly; water halves blast damage and deep water blocks driving.
 
