@@ -159,6 +159,43 @@ async function craterTests(browser, base) {
   await page.evaluate(() => window.__crater.hold(false));
   await page.waitForTimeout(500); // a few real frames of rendering after all that
   check(errors.length === 0, 'crater matches no errors', errors.slice(0, 3).join(' | '));
+
+  // challenges: the same id gives the same field and wind; every level can be played to an end
+  const r = await page.evaluate(() => {
+    const c = window.__crater, out = { levels: [] }; c.hold(true);
+    const look = () => JSON.stringify([c.tanks(), c.wind(), c.weather]);
+    c.challenge('2030-01-01'); const a = look(); c.challenge('2030-01-01'); out.sameDaily = a === look();
+    c.challenge('2030-01-02'); out.otherDaily = a !== look();
+    for (let n = 1; n <= 12; n++) {
+      c.challenge(n); c.play(1);
+      const s = c.chal.spec, me = c.tanks()[0];
+      let shots = 0;
+      while (c.state === 'aim' && shots < 40) { const tg = c.tanks().find((t, i) => i && t.hp > 0) || me; c.shoot(tg.x > me.x ? 40 + shots * 3 : 140 - shots * 3, 45 + (shots * 9) % 50); c.play(20); shots++; }
+      out.levels.push({ n, targets: c.tanks().length - 1, want: s.targets, state: c.state, done: c.chal.done, shots: c.chal.shots, max: s.max });
+    }
+    // replay of the last shot puts everything back as it was
+    const before = JSON.stringify(c.tanks()), st = c.state;
+    c.replay(); out.replaying = c.state === 'replay'; c.play(60);
+    out.replayBack = c.state === st && JSON.stringify(c.tanks()) === before;
+    // water: a tank in a pool takes half the blast; deep water stops the treads
+    c.menu(); c.setWeather('clear'); c.start(['human', 'cpu', 'off', 'off']); c.play(2);
+    let t = c.tanks()[0]; c.blast(t.x + 20, t.y - 12); out.dry = 100 - c.tanks()[0].hp;
+    c.start(['human', 'cpu', 'off', 'off']); c.play(2); t = c.tanks()[0];
+    c.pour(Math.round(t.x) - 30, Math.round(t.x) + 30, 8); c.blast(t.x + 20, t.y - 12); out.wet = 100 - c.tanks()[0].hp;
+    c.start(['human', 'cpu', 'off', 'off']); c.play(2); t = c.tanks()[0];
+    c.pour(Math.round(t.x) + 20, Math.round(t.x) + 60, 20); out.deep = c.drive(1, 0.5, 0); out.back = c.drive(-1, 0.5, 0);
+    c.hold(false); return out;
+  });
+  check(r.sameDaily, 'crater daily challenge is the same every time');
+  check(r.otherDaily, 'crater daily challenge changes with the date');
+  for (const l of r.levels) {
+    check(l.targets === l.want, `crater level ${l.n} has ${l.want} targets`, l.targets);
+    check(l.state === 'over' && ['won', 'out', 'lost'].includes(l.done) && l.shots <= l.max, `crater level ${l.n} plays to an end`, JSON.stringify(l));
+  }
+  check(r.replaying && r.replayBack, 'crater replay runs and restores the field', JSON.stringify(r));
+  check(r.dry > 0 && r.wet > 0 && r.wet <= Math.ceil(r.dry / 2), 'crater water halves blast damage', `dry ${r.dry}, wet ${r.wet}`);
+  check(r.deep < 6 && r.back < -10, 'crater deep water blocks driving', `forward ${r.deep}, back ${r.back}`);
+  check(errors.length === 0, 'crater challenges no errors', errors.slice(0, 3).join(' | '));
   await ctx.close();
 }
 

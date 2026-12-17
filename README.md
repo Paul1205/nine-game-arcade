@@ -25,7 +25,7 @@ Then visit http://localhost:8000. Each game also runs on its own: open any file 
 | Hex Defense | `games/hex-defense.html` | Tower defense where you build the maze the enemies walk. 20 waves. |
 | Merchant's Ledger | `games/merchants-ledger.html` | Trading sim: six towns, seven goods, sixty days. |
 | Ember Hollow | `games/deckbuilder.html` | Roguelike deckbuilder: ten depths, one deck. |
-| Crater | `games/artillery.html` | Artillery on destructible ground for 2–4 tanks, any mix of humans and CPUs (three difficulties). Tanks drive on limited fuel and lean over edges, which can crumble under them; blasts make the ground cave in, and falling earth hurts; six weapons including the Dirt Bomb, the Digger and the Quake; a shop between rounds. Five sceneries (dusk, desert, tundra, volcano, the low-gravity moon) and weather that changes how shells fly: gusts, rain and snow drag, sun thermals, lightning in storms, and rain that fills craters with water. |
+| Crater | `games/artillery.html` | Artillery on destructible ground for 2–4 tanks, any mix of humans and CPUs (three difficulties). Tanks drive on limited fuel and lean over edges, which can crumble under them; blasts make the ground cave in, and falling earth hurts; six weapons including the Dirt Bomb, the Digger and the Quake; a shop between rounds. Five sceneries (dusk, desert, tundra, volcano, the low-gravity moon) and weather that changes how shells fly: gusts, rain and snow drag, sun thermals, lightning in storms, and rain that fills craters with water (a tank in a pool takes half the blast; deep water stops it driving). Challenge mode: 12 levels and a daily challenge against target tanks on a seeded field, the same for everyone, with a share button. Any shot can be watched again in slow motion. |
 | Sandglass | `games/sand.html` | Falling-sand toy: sand, water, oil, fire, lava, plants, acid and more. |
 
 ## Notes
@@ -42,6 +42,7 @@ Then visit http://localhost:8000. Each game also runs on its own: open any file 
 - every title screen's start button can be reached on a phone held sideways in the browser (the tightest layout, about 740×240 inside the launcher), either on screen or by scrolling;
 - nothing scrolls sideways, the launcher opens every game, and `sw.js` and the manifest only name files that exist;
 - Crater plays five whole CPU matches (2, 3 and 4 tanks, several sceneries and weathers) through a hook that only exists with `?test` in the URL, then starts the next round.
+- Crater's challenges: the daily is identical on every run and changes with the date; all 12 levels play to an end; the replay restores the field exactly; water halves blast damage and deep water blocks driving.
 
 To run it locally:
 
