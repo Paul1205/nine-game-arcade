@@ -21,6 +21,10 @@ button:active{transform:translateY(1px);box-shadow:none}
 #fire{background:linear-gradient(#ff8a4c,#e2453c);min-width:76px;letter-spacing:.06em}
 #mute{background:#2a1d45;min-width:40px;font-size:15px}
 #mute.m{color:#7d6a9c;text-decoration:line-through}
+body.side{flex-direction:row}
+body.side #bar{display:grid;grid-template-columns:auto auto;grid-template-areas:"a p" "d w" "f m";align-content:center;justify-items:stretch;gap:5px;padding:6px;border-top:0;border-left:1px solid #3d2c5c;background:linear-gradient(90deg,#22163a,#130c22)}
+body.side #bar>.grp:nth-child(1){grid-area:a}body.side #bar>.grp:nth-child(2){grid-area:p}body.side #bar>.grp:nth-child(3){grid-area:d}
+body.side #wpn{grid-area:w;min-width:0;height:46px}body.side #fire{grid-area:f;min-width:0;height:46px}body.side #mute{grid-area:m;height:46px}
 @media (max-width:430px){#bar{gap:4px;padding:5px 4px 7px}.val{min-width:42px}button{min-width:36px;padding:0 8px}#wpn{min-width:98px}#fire{min-width:66px}}
 </style>
 </head>
@@ -1258,13 +1262,12 @@ function render() {
     ctx.fillStyle = banner.col; ctx.fillText(banner.text, W / 2, H * 0.3);
     ctx.globalAlpha = 1;
   }
-  if (state === 'menu') { // portrait: lift the menu into the empty band above the field
+  if (state === 'menu' || state === 'shop') { // portrait: lift the menu and shop into the empty band above the field
     const up = clamp(oy / sc - 16, 0, 240);
     if (up > 0) { ctx.restore(); ctx.save(); ctx.translate(0, -up); uiOffY = -up; }
-    drawMenu(up);
+    if (state === 'menu') drawMenu(up); else drawShop(up);
   }
   if (state === 'over') drawOver();
-  if (state === 'shop') drawShop();
   ctx.restore();
 }
 function elev(a) { return a <= 90 ? a : 180 - a; }
@@ -1319,12 +1322,17 @@ function drawMenu(up) {
   const lines = portrait ? [[l2, '#efe2ff'], [l3, '#ffd27a']] : [[l1, '#efe2ff'], [l2, '#efe2ff']];
   lines.forEach(([t, c], i) => { const y = wy2 + chh + (30 + 26 * i) * k; if (y > H - 8 + up) return; ctx.fillStyle = c; fitFont(t, W * 0.92, 17 * k, 600); outline(t, W / 2, y); });
 }
-function drawShop() {
-  const k = Math.min(ui, 1.45), i = shopper, t = tanks[i], c = COLORS[t.slot], nm = names()[i], b = bags[i];
-  ctx.fillStyle = 'rgba(16,8,30,0.78)'; ctx.fillRect(0, 0, W, H);
+function drawShop(up = 0) {
+  const i = shopper, t = tanks[i], c = COLORS[t.slot], nm = names()[i], b = bags[i];
+  const cols = up > 150 ? 2 : 3, gx = 12, rows = Math.ceil(SHOP.length / cols);
+  // as big as the screen needs, but never wider than the field or taller than the space we have
+  let k = Math.min(ui, 1.45, (W * 0.96 - (cols - 1) * gx) / (cols * 250));
+  const need = k => 136 * k + rows * 74 * k + 98 * k + 8;
+  while (k > 0.6 && need(k) > H + up) k -= 0.05;
+  ctx.fillStyle = 'rgba(16,8,30,0.78)'; ctx.fillRect(0, -up, W, H + up);
   title('Shop', 58 * k, 64 * k);
-  ctx.textAlign = 'center'; ctx.fillStyle = c.light; fitFont(nm + ' — $' + cash[i] + ' to spend', W * 0.8, 24 * k, 800); ctx.fillText(nm + ' — $' + cash[i] + ' to spend', W / 2, 58 * k + 50 * k);
-  const cols = 3, gw = 250 * k, gh = 62 * k, gx = 12, x0 = W / 2 - (cols * gw + (cols - 1) * gx) / 2, y0 = 58 * k + 78 * k;
+  ctx.textAlign = 'center'; ctx.fillStyle = c.light; fitFont(nm + ' — $' + cash[i] + ' to spend', W * 0.9, 24 * k, 800); ctx.fillText(nm + ' — $' + cash[i] + ' to spend', W / 2, 58 * k + 50 * k);
+  const gw = 250 * k, gh = 62 * k, x0 = W / 2 - (cols * gw + (cols - 1) * gx) / 2, y0 = 58 * k + 78 * k;
   SHOP.forEach((it, n) => {
     const x = x0 + (n % cols) * (gw + gx), y = y0 + Math.floor(n / cols) * (gh + 12 * k);
     const ok = cash[i] >= it.price && !(it.once && it.once(b));
@@ -1332,12 +1340,12 @@ function drawShop() {
     const have = n < 4 ? b.ammo[n + 1] : n === 4 ? b.fuel : b.shield;
     if (have) { ctx.fillStyle = '#ffd27a'; ctx.font = font(13 * k, 800); ctx.textAlign = 'right'; ctx.fillText('+' + have, x + gw - 8, y + 12 * k); ctx.textAlign = 'center'; }
   });
-  const yb = y0 + 2 * (gh + 12 * k) + 10 * k;
+  const yb = y0 + rows * (gh + 12 * k) + 10 * k;
   ctx.fillStyle = '#c8b6ea'; ctx.font = font(15 * k, 600);
   const note = 'Bought items are added to your next round only. Shield absorbs ' + SHIELD_HP + ' damage.';
-  fitFont(note, W * 0.85, 15 * k, 600); ctx.fillText(note, W / 2, yb);
+  fitFont(note, W * 0.94, 15 * k, 600); ctx.fillText(note, W / 2, yb);
   const more = tanks.slice(i + 1).some(o => !o.cpu);
-  button(W / 2 - 150 * k, Math.min(yb + 18 * k, H - 70 * k), 300 * k, 60 * k, more ? 'Done · next player' : 'Start round', () => nextShopper(i + 1), ['#ff9a6a', '#d84a40']);
+  button(W / 2 - 150 * k, Math.min(yb + 18 * k, H + up - 70 * k), 300 * k, 60 * k, more ? 'Done · next player' : 'Start round', () => nextShopper(i + 1), ['#ff9a6a', '#d84a40']);
 }
 function drawOver() {
   const a = clamp(overT * 2, 0, 1), k = Math.min(ui, 1.45);
@@ -1365,6 +1373,16 @@ function drawOver() {
 }
 
 // ---------- layout ----------
+// Short, wide screens (phones held sideways): the controls move to a panel beside the field when that
+// gives a bigger battlefield than a bar underneath it.
+let barH = 58, barW = 300;
+function pickSide() {
+  const bar = document.getElementById('bar'), side = document.body.classList.contains('side');
+  if (side) barW = bar.offsetWidth || barW; else barH = bar.offsetHeight || barH;
+  const w = innerWidth, h = innerHeight;
+  const want = h < 600 && Math.min((w - barW) / W, h / H) > 1.05 * Math.min(w / W, (h - barH) / H);
+  if (want !== side) document.body.classList.toggle('side', want);
+}
 function layout() {
   const r = stage.getBoundingClientRect();
   cw = Math.max(1, r.width); ch = Math.max(1, r.height);
@@ -1373,7 +1391,8 @@ function layout() {
   sc = Math.min(cw / W, ch / H); ox = (cw - W * sc) / 2; oy = ch - H * sc;
   ui = clamp(0.62 / sc, 1, 1.6);
 }
-window.addEventListener('resize', layout);
+window.addEventListener('resize', () => { pickSide(); layout(); });
+pickSide();
 if (window.ResizeObserver) new ResizeObserver(layout).observe(stage);
 
 // ---------- input ----------

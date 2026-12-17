@@ -101,6 +101,15 @@ iframe{flex:1;width:100%;border:0;background:#000;display:block}
  main{height:100dvh}
  .home{display:none}
 }
+/* phones held sideways: every pixel of height goes to the game, so the side list goes and the top bar slims down */
+@media(max-height:500px) and (orientation:landscape){
+ body.playing,body.playing.mini{grid-template-columns:100%}
+ body.playing aside{display:none}
+ body.playing #back{display:block}
+ .bar{min-height:36px;padding:2px 8px;gap:6px}
+ .bar button{min-height:30px;padding:0 10px;font-size:13px}
+ .bar .grec{display:none}
+}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
