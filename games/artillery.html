@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Crater — Artillery Duel</title>
-<meta name="claude:search" content="Crater is a turn-based artillery duel where two little tanks lob shells across procedurally generated, fully destructible hills under a dusk sky. Players take turns setting angle and power, reading the shifting wind, driving to better ground, and choosing between standard shells, heavy Big Bertha rounds, cluster bombs, dirt bombs that pile up earth, diggers that tunnel under an enemy, and quakes that crack and sink the ground around them. Pick the battlefield: dusk hills, desert badlands, frozen tundra, a volcano, or the moon with low gravity and no wind, and the weather: gusty wind, rain and snow that drag on shells, or sun whose thermals lift them. Tanks lean over the edge of a drop, ground undercut by a blast caves in, and rain pools in the craters. Two to four tanks, any mix of humans and CPU opponents; the last tank standing wins. A classic physics artillery game in the vein of Scorched Earth and Worms.">
+<meta name="claude:search" content="Crater is a turn-based artillery duel where two little tanks lob shells across procedurally generated, fully destructible hills under a dusk sky. Players take turns setting angle and power, reading the shifting wind, driving to better ground, and choosing between standard shells, heavy Big Bertha rounds, cluster bombs, dirt bombs that pile up earth, diggers that tunnel under an enemy, and quakes that crack and sink the ground around them. Pick the battlefield: dusk hills, desert badlands, frozen tundra, a volcano, or the moon with low gravity and no wind, and the weather: gusty wind, rain and snow that drag on shells, or sun whose thermals lift them. Tanks lean over the edge of a drop, ground undercut by a blast caves in, and rain pools in the craters. Two to four tanks, any mix of humans and bot opponents (Rookie, Sarge or Ace); the last tank standing wins. A classic physics artillery game in the vein of Scorched Earth and Worms.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <style>
 html,body{margin:0;height:100%;background:#130c22;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#f3e9ff;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
@@ -53,7 +53,14 @@ const pick = a => a[(Math.random() * a.length) | 0];
 const terrC = document.createElement('canvas'); terrC.width = W; terrC.height = H;
 const tctx = terrC.getContext('2d');
 const bgC = document.createElement('canvas'); bgC.width = W; bgC.height = H;
-const bctx = bgC.getContext('2d');
+let bctx = bgC.getContext('2d');
+// portrait phones: the screen above the field becomes more sky (skyUp logical units of it), with the
+// HUD and the sun moved up there. bgT is the background without its sun, which is drawn on its own (sunC).
+const SPAD = 240, UPMAX = 1600;
+const mkC = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const bgT = mkC(W, H), sunC = mkC(W, H + 2 * SPAD), hillC = mkC(W, H);
+let skyUp = 0, sunY0 = null, bandStars = [], bandTop = '#100a1c';
+const fxr = seeded(Date.now() | 0); // cosmetic randomness that must not disturb seeded worlds
 const img = tctx.createImageData(W, H);
 const pix = new Uint32Array(img.data.buffer);
 const mask = new Uint8Array(W * H);
@@ -166,9 +173,9 @@ const ai = { target: null, t: 0, wpn: 0, drive: null };
 let btnDrive = 0, engT = 0;
 // CPU: aims by simulation, but misjudges the wind and never loses all of its hand tremor
 const DIFF = {
-  easy:   { label: 'Easy',   s0: 2.3,  decay: 0.85, floor: 1.15, wind: 0.7 },
-  normal: { label: 'Normal', s0: 1.7,  decay: 0.72, floor: 0.62, wind: 0.4 },
-  hard:   { label: 'Hard',   s0: 1.15, decay: 0.6,  floor: 0.33, wind: 0.2 }
+  easy:   { label: 'Easy',   bot: 'Rookie',   s0: 2.3,  decay: 0.85, floor: 1.15, wind: 0.7 },
+  normal: { label: 'Normal', bot: 'Sarge',  s0: 1.7,  decay: 0.72, floor: 0.62, wind: 0.4 },
+  hard:   { label: 'Hard',   bot: 'Ace',      s0: 1.15, decay: 0.6,  floor: 0.33, wind: 0.2 }
 };
 let diff = 'normal';
 try { const d = localStorage.getItem('crater_diff'); if (DIFF[d]) diff = d; } catch (e) {}
@@ -357,6 +364,7 @@ function genWorld(n) {
   const nw = { rain: 190, snow: 150, wind: 46, sun: 0 }[weather] || 0;
   for (let i = 0; i < nw; i++) wxp.push({ x: rand(0, W), y: rand(0, H), s: rand(0.5, 1), ph: rand(0, TAU) });
   for (const c of thermals) for (let i = 0; i < 16; i++) wxp.push({ c, x: c.x + rand(-1, 1) * c.w, y: rand(0, H), s: rand(0.5, 1), ph: rand(0, TAU) });
+  fitWeather();
   clouds = [];
   const nc = weather === 'rain' || weather === 'snow' ? 11 : weather === 'sun' ? 1 : S.clouds;
   for (let i = 0; i < nc; i++) clouds.push({ x: rand(0, W), y: rand(40, 190), w: rand(60, 140), s: rand(0.6, 1.3) });
@@ -388,12 +396,23 @@ function genBackground(S) {
     bctx.fillStyle = `rgba(255,240,255,${(0.85 - 0.6 * y / (H * S.starH)) * Math.random()})`;
     bctx.fillRect(rand(0, W), y, Math.random() < 0.15 ? 2 : 1, Math.random() < 0.15 ? 2 : 1);
   }
+  bgT.getContext('2d').drawImage(bgC, 0, 0);
+  { // the extra sky above the field: darker towards the zenith, with more stars on starry scenes
+    const c = S.sky[0][1], k = 0.5, h = i => parseInt(c.slice(i, i + 2), 16), mix = (v, t) => Math.round(v * (1 - k) + t * k).toString(16).padStart(2, '0');
+    bandTop = '#' + mix(h(1), 8) + mix(h(3), 5) + mix(h(5), 18);
+    const r = seeded(hashStr(S.label || 'x')); bandStars = [];
+    for (let i = 0; i < (S.stars || 0) * 2.5; i++) bandStars.push({ x: r() * W, y: -r() * UPMAX, a: 0.15 + r() * 0.7, s: r() < 0.15 ? 2 : 1 });
+  }
+  const sctx = sunC.getContext('2d');
+  sctx.setTransform(1, 0, 0, 1, 0, 0); sctx.clearRect(0, 0, W, H + 2 * SPAD); sctx.translate(0, SPAD);
+  bctx = sctx;
   const sx = rand(300, 660);
+  sunY0 = S.sun ? H * S.sun.y : S.earth ? H * S.earth.y : null;
   if (S.sun) {
     const u = S.sun, sy = H * u.y;
     const sg = bctx.createRadialGradient(sx, sy, 10, sx, sy, u.gr);
     sg.addColorStop(0, u.glow[0]); sg.addColorStop(1, u.glow[1]);
-    bctx.fillStyle = sg; bctx.fillRect(0, 0, W, H);
+    bctx.fillStyle = sg; bctx.fillRect(0, -SPAD, W, H + 2 * SPAD);
     bctx.fillStyle = u.col; bctx.beginPath(); bctx.arc(sx, sy, u.r, 0, TAU); bctx.fill();
     if (u.stripes) { bctx.fillStyle = u.stripes; for (let k = 0; k < 4; k++) bctx.fillRect(sx - 50, sy + 8 + k * 9, 100, 2 + k); }
   }
@@ -413,6 +432,9 @@ function genBackground(S) {
     bctx.fillStyle = sh; bctx.fillRect(ex - r, ey - r, r * 2, r * 2);
     bctx.restore();
   }
+  bgC.getContext('2d').drawImage(sunC, 0, -SPAD);
+  const hctx = hillC.getContext('2d'); hctx.clearRect(0, 0, W, H);
+  bctx = hctx;
   const amp = S.hillAmp || 1;
   const layers = [[H * 0.42, 70 * amp, 0], [H * 0.5, 55 * amp, 1], [H * 0.58, 45 * amp, 2]];
   for (const [by, am, li] of layers) {
@@ -447,6 +469,8 @@ function genBackground(S) {
     if (S.haze) { bctx.fillStyle = S.haze; bctx.fillRect(0, 0, W, H); }
   }
   if (weather === 'rain' || weather === 'snow') { bctx.fillStyle = weather === 'rain' ? 'rgba(30,40,62,0.38)' : 'rgba(200,212,230,0.28)'; bctx.fillRect(0, 0, W, H); }
+  bctx = bgC.getContext('2d');
+  bctx.drawImage(hillC, 0, 0); bgT.getContext('2d').drawImage(hillC, 0, 0);
 }
 
 // ---------- terrain queries & carving ----------
@@ -773,10 +797,10 @@ function muzzle(t, ang) {
   return { x: p.x + dx * 24 * TS, y: p.y + dy * 24 * TS, dx, dy };
 }
 const isCPU = i => !!(tanks[i] && tanks[i].cpu);
-function names() { // 'You' and 'CPU' when it is one human against the machine(s)
+function names() { // 'You' and the bot's rank (Rookie, Sarge, Ace) when it is one human against the bot(s)
   const hum = tanks.filter(t => !t.cpu).length, cpus = tanks.filter(t => t.cpu).length;
   let c = 0;
-  return tanks.map(t => t.dummy ? 'Target' : t.cpu ? (cpus === 1 ? 'CPU' : 'CPU ' + (++c)) : hum === 1 && cpus ? 'You' : 'Player ' + (t.slot + 1));
+  return tanks.map(t => t.dummy ? 'Target' : t.cpu ? DIFF[diff].bot + (cpus === 1 ? '' : ' ' + (++c)) : hum === 1 && cpus ? 'You' : 'Player ' + (t.slot + 1));
 }
 function hurt(t, dm) {
   if (t.dead || dm <= 0) return;
@@ -1326,27 +1350,33 @@ function drawAmbient() {
   ctx.globalCompositeOperation = 'source-over';
 }
 
+function fitWeather() { // as much rain, snow and wind in the sky above the field as in it
+  wxp = wxp.filter(a => !a.up);
+  const k = skyUp / H, nw = wxp.filter(a => !a.c).length, add = o => { o.up = true; wxp.push(o); };
+  for (let i = 0, m = Math.round(nw * k); i < m; i++) add({ x: fxr() * W, y: -fxr() * skyUp, s: 0.5 + fxr() * 0.5, ph: fxr() * TAU });
+  for (const c of thermals) for (let i = 0, m = Math.round(16 * k); i < m; i++) add({ c, x: c.x + (fxr() * 2 - 1) * c.w, y: -fxr() * skyUp, s: 0.5 + fxr() * 0.5, ph: fxr() * TAU });
+}
 function updateWeather(dt) {
   for (const a of wxp) {
     a.ph += dt;
-    if (a.c) { a.y -= (40 + 60 * a.s) * dt; a.x = a.c.x + Math.sin(a.ph * 2 + a.s * 9) * a.c.w * 0.7; if (a.y < 0) a.y = H; continue; }
+    if (a.c) { a.y -= (40 + 60 * a.s) * dt; a.x = a.c.x + Math.sin(a.ph * 2 + a.s * 9) * a.c.w * 0.7; if (a.y < -skyUp) a.y = H; continue; }
     const ew = wind * gust(time);
     if (weather === 'rain') { a.x += ew * 22 * dt; a.y += (520 + 200 * a.s) * dt; }
     else if (weather === 'snow') { a.x += (ew * 9 + Math.sin(a.ph * 1.3) * 14) * a.s * dt; a.y += (30 + 30 * a.s) * dt; }
     else { a.x += (ew * 60 + Math.sign(ew) * 80) * a.s * dt; a.y += Math.sin(a.ph) * 8 * dt; }
     if (a.x > W + 20) a.x -= W + 40; else if (a.x < -20) a.x += W + 40;
-    if (a.y > H || (weather === 'rain' && solid(a.x, a.y))) { a.y = rand(-40, 0); a.x = rand(-20, W + 20); }
+    if (a.y > H || (weather === 'rain' && solid(a.x, a.y))) { a.y = rand(-40, 0) - skyUp; a.x = rand(-20, W + 20); }
   }
 }
 function drawWeather() {
   for (const c of thermals) { // heat shimmer columns
     const g = ctx.createLinearGradient(c.x - c.w * 1.6, 0, c.x + c.w * 1.6, 0);
     g.addColorStop(0, 'rgba(255,200,120,0)'); g.addColorStop(0.5, `rgba(255,200,120,${0.1 + 0.03 * Math.sin(time * 3 + c.x)})`); g.addColorStop(1, 'rgba(255,200,120,0)');
-    ctx.fillStyle = g; ctx.fillRect(c.x - c.w * 1.6, 0, c.w * 3.2, H);
+    ctx.fillStyle = g; ctx.fillRect(c.x - c.w * 1.6, -skyUp, c.w * 3.2, H + skyUp);
     ctx.strokeStyle = 'rgba(255,236,190,0.16)'; ctx.lineWidth = 1.5;
     for (let k = -1; k <= 1; k++) {
       ctx.beginPath();
-      for (let y = H; y >= 0; y -= 12) ctx.lineTo(c.x + k * c.w * 0.6 + Math.sin(y * 0.05 + time * 4 + k * 2) * 5, y);
+      for (let y = H; y >= -skyUp; y -= 12) ctx.lineTo(c.x + k * c.w * 0.6 + Math.sin(y * 0.05 + time * 4 + k * 2) * 5, y);
       ctx.stroke();
     }
   }
@@ -1457,8 +1487,28 @@ function drawGhost(t) {
   ctx.restore();
 }
 const hudHeight = () => tanks.length > 2 ? 2 * 30 * ui + 4 + 14 : 42 * ui + 14;
-function drawHUD() {
-  const u = ui, m = 8, nm = names(), n = tanks.length;
+// where the HUD goes: over the field; one row just above it; or, on a portrait phone with plenty of
+// sky, bigger and in two rows (health panels, then wind) at the top of the screen
+function hudInfo() {
+  const n = tanks.length, one = hudHeight();
+  if (skyUp > 0) {
+    const u = Math.max(ui, Math.min(2.4, (W - 24) / (2 * (n > 2 ? 168 : 190))));
+    const h = 8 + (n > 2 ? Math.ceil(n / 2) * (30 * u + 4) : 42 * u + 6) + 42 * u + 12;
+    if (skyUp >= h + 160) return { u, two: true, h };
+  }
+  return { u: ui, two: false, h: one, band: skyUp > one };
+}
+function drawBand() { // the sky above the field
+  ctx.fillStyle = bandTop; ctx.fillRect(-10, -skyUp - 10, W + 20, 10);
+  const g = ctx.createLinearGradient(0, -skyUp, 0, 0);
+  g.addColorStop(0, bandTop); g.addColorStop(1, scene.sky[0][1]);
+  ctx.fillStyle = g; ctx.fillRect(-10, -skyUp, W + 20, skyUp + 1);
+  for (const s of bandStars) if (s.y > -skyUp) { ctx.fillStyle = `rgba(255,240,255,${s.a})`; ctx.fillRect(s.x, s.y, s.s, s.s); }
+  if (scene.haze) { ctx.fillStyle = scene.haze; for (let k = 0; k < 3; k++) ctx.fillRect(-10, -skyUp - 10, W + 20, skyUp + 11); } // as on the field, once per hill layer
+  if (weather === 'rain' || weather === 'snow') { ctx.fillStyle = weather === 'rain' ? 'rgba(30,40,62,0.38)' : 'rgba(200,212,230,0.28)'; ctx.fillRect(-10, -skyUp - 10, W + 20, skyUp + 11); }
+}
+function drawHUD(u = ui, two = false) {
+  const m = 8, nm = names(), n = tanks.length;
   ctx.textBaseline = 'middle';
   if (n > 2) { // compact panels: left half of the field stacked on the left, the rest on the right
     const pw = 168 * u, ph = 30 * u, half = Math.ceil(n / 2);
@@ -1498,7 +1548,7 @@ function drawHUD() {
     ctx.fillText(Math.ceil(t.hp) + ' HP', bx + bw - 4 * u, by + bh / 2 + 0.5);
   }
   // wind
-  const ww = 150 * u, wx = W / 2 - ww / 2, wy = m, ew = wind * gust(time);
+  const ww = 150 * u, wx = W / 2 - ww / 2, wy = two ? m + (n > 2 ? Math.ceil(n / 2) * (30 * u + 4) : ph + 6) : m, ew = wind * gust(time);
   ctx.fillStyle = 'rgba(20,10,36,0.62)'; rr(wx, wy, ww, ph, 9 * u); ctx.fill();
   ctx.fillStyle = { rain: '#9cc4ff', snow: '#e6f2ff', sun: '#ffd27a', wind: '#9fe8ff' }[weather] || '#c8b6ea';
   ctx.font = font(9 * u, 800); ctx.textAlign = 'center';
@@ -1518,24 +1568,28 @@ function drawHUD() {
 function render() {
   uiButtons = []; uiOffY = 0;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = '#100a1c'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-  if (oy > 1) { // portrait: the empty band above the field fades into this scene's sky
-    const lg = ctx.createLinearGradient(0, 0, 0, oy * dpr);
-    lg.addColorStop(0, '#100a1c'); lg.addColorStop(1, scene.sky[0][1]);
-    ctx.fillStyle = lg; ctx.fillRect(ox * dpr, 0, W * sc * dpr, oy * dpr + 1);
-  }
+  ctx.fillStyle = skyUp > 0 ? bandTop : '#100a1c'; ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.setTransform(dpr * sc, 0, 0, dpr * sc, dpr * ox, dpr * oy);
-  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
+  const HI = hudInfo(), tall = HI.two && sunY0 !== null;
+  ctx.save(); ctx.beginPath(); ctx.rect(0, -skyUp, W, H + skyUp); ctx.clip();
   ctx.save();
   if (shake > 0.2) ctx.translate(rand(-1, 1) * shake, rand(-1, 1) * shake);
   if (killcam) { // ease in, hold, ease out
     const u = killcam.t, e = u < 0.3 ? u / 0.3 : u > 1.4 ? Math.max(0, 1 - (u - 1.4) / 0.5) : 1, z = 1 + 0.4 * e * e * (3 - 2 * e);
     ctx.translate(killcam.x, killcam.y); ctx.scale(z, z); ctx.translate(-killcam.x, -killcam.y);
   }
-  ctx.drawImage(bgC, -10, -10, W + 20, H + 20);
-  for (const c of clouds) {
+  if (skyUp > 0) drawBand();
+  ctx.drawImage(tall ? bgT : bgC, -10, -10, W + 20, H + 20);
+  if (tall) { // the sun (or the earth) high in the portrait sky, under the HUD
+    const room = skyUp - HI.h, ty = -skyUp + HI.h + Math.max(70, room * 0.3);
+    if (weather === 'rain' || weather === 'snow') ctx.globalAlpha = 0.55;
+    ctx.drawImage(sunC, 0, ty - sunY0 - SPAD); ctx.globalAlpha = 1;
+  }
+  const room = skyUp - HI.h;
+  for (let i = 0; i < clouds.length; i++) {
+    const c = clouds[i], cy = c.y - (HI.two ? room * [0, 0.3, 0.55][i % 3] : 0);
     ctx.fillStyle = scene.cloud;
-    for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.ellipse(c.x + (k - 1.5) * c.w * 0.25, c.y + Math.sin(k * 2) * 4, c.w * 0.3, c.w * 0.1, 0, 0, TAU); ctx.fill(); }
+    for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.ellipse(c.x + (k - 1.5) * c.w * 0.25, cy + Math.sin(k * 2) * 4, c.w * 0.3, c.w * 0.1, 0, 0, TAU); ctx.fill(); }
   }
   ctx.drawImage(terrC, 0, 0);
   drawAmbient(); drawWeather();
@@ -1579,8 +1633,8 @@ function render() {
     }
     ctx.fillStyle = '#1d1426'; ctx.beginPath(); ctx.arc(p.x, p.y, p.w.size + 1, 0, TAU); ctx.fill();
     ctx.fillStyle = p.w.col; ctx.beginPath(); ctx.arc(p.x, p.y, p.w.size, 0, TAU); ctx.fill();
-    if (p.y < 0) {
-      ctx.fillStyle = p.w.col; const ax = clamp(p.x, 10, W - 10), ay = 60 * ui;
+    if (p.y < -skyUp) { // above the screen: an arrow marks where
+      ctx.fillStyle = p.w.col; const ax = clamp(p.x, 10, W - 10), ay = HI.two || HI.band ? -skyUp + HI.h + 14 : 60 * ui;
       ctx.beginPath(); ctx.moveTo(ax, ay - 8); ctx.lineTo(ax - 6, ay + 3); ctx.lineTo(ax + 6, ay + 3); ctx.fill();
     }
   }
@@ -1613,9 +1667,8 @@ function render() {
   ctx.globalAlpha = 1;
   if (skyFlash > 0) { ctx.fillStyle = `rgba(225,235,255,${skyFlash * 0.35})`; ctx.fillRect(-20, -20, W + 40, H + 40); }
   ctx.restore();
-  const hudH = hudHeight();
   if (state !== 'menu') {
-    if (oy / sc > hudH) { ctx.restore(); ctx.save(); ctx.translate(0, -hudH); drawHUD(); ctx.restore(); ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip(); }
+    if (HI.two || HI.band) { ctx.restore(); ctx.save(); ctx.translate(0, -skyUp); drawHUD(HI.u, HI.two); ctx.restore(); ctx.save(); ctx.beginPath(); ctx.rect(0, -skyUp, W, H + skyUp); ctx.clip(); }
     else drawHUD();
   }
   if (banner && state !== 'menu') {
@@ -1635,8 +1688,9 @@ function render() {
   if (state === 'replay') {
     const t = 'REPLAY · tap to skip';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; fitFont(t, W * 0.6, 20 * ui, 800);
-    ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(20,10,36,0.8)'; ctx.strokeText(t, W / 2, 74 * ui);
-    ctx.fillStyle = Math.floor(time * 2) % 2 ? '#bfe6ff' : '#ffffff'; ctx.fillText(t, W / 2, 74 * ui);
+    ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(20,10,36,0.8)'; const ry = HI.two || HI.band ? -skyUp + HI.h + 26 * ui : 74 * ui;
+    ctx.strokeText(t, W / 2, ry);
+    ctx.fillStyle = Math.floor(time * 2) % 2 ? '#bfe6ff' : '#ffffff'; ctx.fillText(t, W / 2, ry);
   }
   ctx.restore();
 }
@@ -1655,27 +1709,27 @@ function drawMenu(up) {
   let k = Math.min(ui, 1.45);
   const tsOf = k => 104 * Math.min(k, 1.2), need = k => 16 + tsOf(k) + 262 * k;
   while (k > 0.7 && need(k) > H - 6 + up) k -= 0.05; // shrink to fit short screens
-  ctx.fillStyle = 'rgba(16,8,30,0.5)'; ctx.fillRect(0, -up, W, H + up);
+  ctx.fillStyle = 'rgba(16,8,30,0.5)'; ctx.fillRect(0, -up - skyUp, W, H + up + skyUp);
   const ts = tsOf(k), ty = 16 + ts * 0.5;
   title('CRATER', ty, ts);
   const tag = sceneSel === 'random' ? 'a different battlefield every match' : scene.tag, tgy = ty + ts * 0.5 + 14 * k;
   ctx.fillStyle = '#f3d9ff'; fitFont(tag, W * 0.8, 22 * k, 600);
   ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(25,10,40,0.6)'; ctx.strokeText(tag, W / 2, tgy); ctx.fillText(tag, W / 2, tgy);
   const bw = 260 * k, gap = 30, TW = bw * 2 + gap, L0 = W / 2 - TW / 2;
-  // who plays: tap a slot to switch it between Human, CPU and Off
+  // who plays: tap a slot to switch it between Human, Bot and Off
   const y1 = tgy + 20 * k, sh = 46 * k, cw4 = (TW - 18) / 4;
   slots.forEach((kind, i) => {
-    const c = COLORS[i], lab = 'P' + (i + 1) + ' ' + (kind === 'human' ? 'Human' : kind === 'cpu' ? 'CPU' : 'Off');
+    const c = COLORS[i], lab = 'P' + (i + 1) + ' ' + (kind === 'human' ? 'Human' : kind === 'cpu' ? 'Bot' : 'Off');
     button(L0 + i * (cw4 + 6), y1, cw4, sh, lab, () => setSlot(i), kind === 'off' ? ['#4a3d62', '#2e2442'] : kind === 'cpu' ? [c.dark, '#2a1d45'] : [c.body, c.dark]);
   });
   const y2 = y1 + sh + 12 * k, ph2 = 64 * k, act = activeSlots(), hum = act.filter(o => o.k === 'human').length;
-  const sub = act.length + ' tanks · ' + (hum === 0 ? 'CPUs only' : hum === act.length ? 'hot-seat' : hum + ' human' + (hum > 1 ? 's' : ''));
+  const sub = act.length + ' tanks · ' + (hum === 0 ? 'bots only' : hum === act.length ? 'hot-seat' : hum + ' human' + (hum > 1 ? 's' : ''));
   const cbw = 128 * k, pw = TW - 2 * (cbw + 8), done = [...Array(CH_LEVELS)].filter((_, n) => levelStars(n + 1)).length;
   button(L0, y2, pw, ph2, 'Play  ·  ' + sub, () => startMatch(), ['#ff9a6a', '#d84a40']);
   button(L0 + pw + 8, y2, cbw, ph2, chalBest[chalKey(today())] ? 'Daily ✓' : 'Daily', () => startChallenge(today()), ['#6fd0a0', '#2f8a5c']);
   button(L0 + pw + 16 + cbw, y2, cbw, ph2, 'Levels ' + done + '/' + CH_LEVELS, () => { menuPage = 'levels'; }, ['#6fb0e0', '#3a6aa0']);
   const chh = 40 * k, y3 = y2 + ph2 + 16 * k, cw2 = (bw - 12) / 3, cx0 = W / 2 + gap / 2;
-  ['easy', 'normal', 'hard'].forEach((d, i) => button(cx0 + i * (cw2 + 6), y3, cw2, chh, 'CPU ' + DIFF[d].label, () => { diff = d; try { localStorage.setItem('crater_diff', d); } catch (e) {} },
+  ['easy', 'normal', 'hard'].forEach((d, i) => button(cx0 + i * (cw2 + 6), y3, cw2, chh, 'Bot: ' + DIFF[d].bot, () => { diff = d; try { localStorage.setItem('crater_diff', d); } catch (e) {} },
     d === diff ? ['#ffd27a', '#e08a3c'] : ['#5a4580', '#3a2a5c']));
   const sx0 = L0, aw = chh * 1.15, pal = ['#5a4580', '#3a2a5c'];
   button(sx0, y3, aw, chh, '◀', () => cycleScene(-1), pal);
@@ -1701,7 +1755,7 @@ function drawLevels(up) {
   let k = Math.min(ui, 1.4);
   const need = k => 150 * k + rows * 72 * k + 80 * k;
   while (k > 0.6 && need(k) > H + up - 6) k -= 0.05;
-  ctx.fillStyle = 'rgba(16,8,30,0.72)'; ctx.fillRect(0, -up, W, H + up);
+  ctx.fillStyle = 'rgba(16,8,30,0.72)'; ctx.fillRect(0, -up - skyUp, W, H + up + skyUp);
   title('Challenges', 50 * k, 64 * k);
   const sub = 'Hit every target in as few shots as you can. Same field and wind for everyone.';
   ctx.fillStyle = '#f3d9ff'; ctx.textAlign = 'center'; fitFont(sub, W * 0.9, 18 * k, 600); ctx.fillText(sub, W / 2, 50 * k + 50 * k);
@@ -1744,7 +1798,7 @@ function drawShop(up = 0) {
   let k = Math.min(ui, 1.45, (W * 0.96 - (cols - 1) * gx) / (cols * 250));
   const need = k => 136 * k + rows * 74 * k + 98 * k + 8;
   while (k > 0.6 && need(k) > H + up) k -= 0.05;
-  ctx.fillStyle = 'rgba(16,8,30,0.78)'; ctx.fillRect(0, -up, W, H + up);
+  ctx.fillStyle = 'rgba(16,8,30,0.78)'; ctx.fillRect(0, -up - skyUp, W, H + up + skyUp);
   title('Shop', 58 * k, 64 * k);
   ctx.textAlign = 'center'; ctx.fillStyle = c.light; fitFont(nm + ' — $' + cash[i] + ' to spend', W * 0.9, 24 * k, 800); ctx.fillText(nm + ' — $' + cash[i] + ' to spend', W / 2, 58 * k + 50 * k);
   const gw = 250 * k, gh = 62 * k, x0 = W / 2 - (cols * gw + (cols - 1) * gx) / 2, y0 = 58 * k + 78 * k;
@@ -1781,7 +1835,7 @@ function drawOver() {
     const s2 = tanks[i].st, ln = `${nm[i]}: ${s2.hits}/${s2.shots} hits · ${s2.dmg} damage${s2.kills ? ' · ' + s2.kills + ' kill' + (s2.kills > 1 ? 's' : '') : ''} · +$${earned[i]} ($${cash[i]})`;
     fitFont(ln, W * 0.8, 17 * k, 600); ctx.fillText(ln, W / 2, y); y += 22 * k;
   }
-  { const ln = (tanks.some(t => t.cpu) ? 'CPU: ' + DIFF[diff].label + ' · ' : '') + scene.label + (sceneSel === 'random' ? ' (random)' : '') + (weather !== 'none' ? ' · ' + WX.label : '');
+  { const ln = (tanks.some(t => t.cpu) ? 'Bots: ' + DIFF[diff].bot + ' · ' : '') + scene.label + (sceneSel === 'random' ? ' (random)' : '') + (weather !== 'none' ? ' · ' + WX.label : '');
     ctx.fillStyle = '#9d8cc0'; fitFont(ln, W * 0.6, 14 * k, 600); ctx.fillText(ln, W / 2, y + 2); }
   const bw = 230 * k, bh = 64 * k, gap = 24, by = Math.min(y + 24 * k, H - bh - 12), rw = lastShot ? 190 * k : 0, x0 = W / 2 - (bw * 2 + rw + gap * (rw ? 2 : 1)) / 2;
   button(x0, by, bw, bh, tanks.some(t => !t.cpu) ? 'Shop & next round' : 'Next round', nextRound, ['#ff9a6a', '#d84a40']);
@@ -1808,6 +1862,8 @@ function layout() {
   canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr);
   sc = Math.min(cw / W, ch / H); ox = (cw - W * sc) / 2; oy = ch - H * sc;
   ui = clamp(0.62 / sc, 1, 1.6);
+  const su = oy / sc > 1 ? Math.min(oy / sc, UPMAX) : 0;
+  if (Math.abs(su - skyUp) > 0.5) { skyUp = su; fitWeather(); }
 }
 window.addEventListener('resize', () => { pickSide(); layout(); });
 pickSide();
@@ -1952,7 +2008,8 @@ if (/[?&]test\b/.test(location.search)) window.__crater = {
   dmg: (i, d) => hurt(tanks[i], d), pour: (x0, x1, d) => { for (let x = x0; x <= x1; x++) wat[x] = d; wetAny = true; },
   drive: (dir, sec, i = turn) => { const t = tanks[i], x = t.x; for (let s = 0; s < sec; s += 1 / 60) drive(t, dir, 1 / 60); return t.x - x; },
   blast: (x, y) => explode(x, y, WEAPONS[0]),
-  miss: i => shotMiss(tanks[0], tanks[i])
+  miss: i => shotMiss(tanks[0], tanks[i]),
+  get layout() { const h = hudInfo(); return { skyUp, hud: h.two ? 'top' : h.band ? 'above' : 'field', names: names() }; }
 };
 let last = performance.now();
 function frame(now) {
