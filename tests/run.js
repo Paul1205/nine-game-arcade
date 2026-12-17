@@ -119,6 +119,31 @@ async function launcherTests(browser, base) {
   await ctx.close();
 }
 
+async function backupTest(browser, base) {
+  // records survive a round trip through the backup code; other sites' keys on the same origin stay out
+  const { ctx, page, errors } = await open(browser, base + '/', SIZES.phone, true);
+  const recs = { 'crater_chal': '{"L1":2,"d2030-01-01":4}', 'hexDefenseBest': '17', 'wls:best': '9', 'gravityWell.best': '1234', 'emberHollow.best': '5', 'cr_stars': '[3,2]', 'merchantsLedger.best.v1': '9001', 'lantern_best': '{"floor":4}' };
+  await page.evaluate(r => { for (const k in r) localStorage.setItem(k, r[k]); localStorage.setItem('someOtherSite', 'x'); }, recs);
+  await page.reload(); await page.waitForTimeout(400);
+  await page.locator('[data-bk]:visible').first().click();
+  const code = await page.locator('#bkOut').inputValue();
+  check(/^ARCADE1\./.test(code), 'backup makes a code', code.slice(0, 20));
+  await page.evaluate(() => localStorage.clear());
+  page.on('dialog', d => d.accept());
+  await page.locator('#bkIn').fill('not a code');
+  await page.locator('#bkLoad').click();
+  check(/not an arcade backup/.test(await page.locator('#bkMsg').textContent()), 'backup rejects junk');
+  await page.locator('#bkIn').fill(code);
+  await page.locator('#bkLoad').click();
+  await page.waitForTimeout(1500);
+  const back = await page.evaluate(() => { const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); o[k] = localStorage.getItem(k); } return o; });
+  check(Object.keys(recs).every(k => back[k] === recs[k]), 'backup restores every record', JSON.stringify(back));
+  check(!('someOtherSite' in back), 'backup leaves other keys out');
+  check(/Levels 1\/12/.test(await page.locator('#list').textContent()), 'launcher shows restored records');
+  check(errors.length === 0, 'backup no errors', errors.slice(0, 3).join(' | '));
+  await ctx.close();
+}
+
 function offlineListTest() {
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   const list = JSON.parse('[' + sw.match(/const FILES = \[([\s\S]*?)\];/)[1].replace(/'/g, '"') + ']');
@@ -211,6 +236,7 @@ async function craterTests(browser, base) {
     offlineListTest();
     await craterTests(browser, base);
     await launcherTests(browser, base);
+    await backupTest(browser, base);
     await gameTests(browser, base);
   } catch (e) {
     check(false, 'test run crashed', e.stack);

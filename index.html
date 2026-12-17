@@ -118,6 +118,21 @@ iframe{flex:1;width:100%;border:0;background:#000;display:block}
  body.playing .bar button{width:38px;min-height:38px;padding:0;font-size:17px;display:grid;place-items:center}
  body.playing #fs:not([hidden]){display:grid}
 }
+.linkbtn{border:0;background:none;padding:0;color:var(--ink);text-decoration:underline;text-underline-offset:3px;font-size:inherit}
+.linkbtn:hover{color:#fff}
+/* records backup */
+#bk{width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--ink);padding:18px 20px;box-shadow:0 20px 60px #000a}
+#bk::backdrop{background:#05030ccc}
+#bk h2{margin:0 0 4px;font-size:22px}
+#bk h3{margin:16px 0 6px;font-size:15px}
+#bk p{margin:0 0 8px;color:var(--dim);font-size:14px}
+#bk textarea{width:100%;height:76px;resize:vertical;border-radius:10px;border:1px solid var(--line);background:#0c0a18;color:var(--ink);font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;padding:8px;word-break:break-all}
+#bk .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+#bk .row button,#bk .row label{min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:#ffffff10;font-weight:600;font-size:14px;display:inline-flex;align-items:center;cursor:pointer}
+#bk .row .go{background:#6b4fd8;border-color:#8b74ff}
+#bk .row .x{margin-left:auto}
+#bk .msg{min-height:20px;margin-top:8px;font-size:13px;font-weight:600}
+#bk .msg.ok{color:#8be0a8}#bk .msg.bad{color:#ff9a9a}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -128,7 +143,7 @@ iframe{flex:1;width:100%;border:0;background:#000;display:block}
   <button class="mini-btn" id="mini" type="button" title="Collapse the list" aria-label="Collapse the game list">&#10094;</button>
  </header>
  <nav id="list" aria-label="Games"></nav>
- <div class="foot">Progress is saved in this browser only.</div>
+ <div class="foot">Progress is saved in this browser only. <button class="linkbtn" type="button" data-bk>Back up or move it</button></div>
 </aside>
 <main>
  <div class="bar" id="bar" hidden>
@@ -140,12 +155,23 @@ iframe{flex:1;width:100%;border:0;background:#000;display:block}
  <section class="home" id="home">
   <p class="kick">Insert coin</p>
   <h2>Nine-game arcade</h2>
-  <p class="lead">Nine small original games, a few minutes a go. Pick a cabinet &mdash; or press its number. Your records are saved in this browser.</p>
+  <p class="lead">Nine small original games, a few minutes a go. Pick a cabinet &mdash; or press its number. Your records are saved in this browser &mdash; <button class="linkbtn" type="button" data-bk>back them up or move them to another device</button>.</p>
   <button class="cont" id="cont" type="button" hidden></button>
   <div class="grid" id="grid"></div>
  </section>
- <iframe id="stage" title="Game" hidden allow="fullscreen"></iframe>
+ <iframe id="stage" title="Game" hidden allow="fullscreen; clipboard-write"></iframe>
 </main>
+<dialog id="bk" aria-labelledby="bkT">
+ <h2 id="bkT">Back up or move your records</h2>
+ <p>Scores, unlocked levels and saved games live in this browser only. Copy the code below (or save it as a file), then load it on your other phone or computer.</p>
+ <h3>Records on this device</h3>
+ <textarea id="bkOut" readonly aria-label="Backup code"></textarea>
+ <div class="row"><button type="button" id="bkCopy">Copy code</button><button type="button" id="bkSave">Save as file</button></div>
+ <h3>Load records from another device</h3>
+ <textarea id="bkIn" placeholder="Paste a backup code here" aria-label="Backup code to load"></textarea>
+ <div class="row"><label>Open a file&hellip;<input type="file" id="bkFile" accept=".json,.txt,application/json,text/plain" hidden></label><button type="button" class="go" id="bkLoad">Load records</button><button type="button" class="x" id="bkClose">Close</button></div>
+ <div class="msg" id="bkMsg" role="status"></div>
+</dialog>
 <script>
 {
 const G=[
@@ -224,6 +250,38 @@ $('mini').addEventListener('click',()=>{const on=!document.body.classList.contai
 const fsOK=(()=>{try{return !!(document.fullscreenEnabled&&stage.requestFullscreen)}catch(e){return false}})();
 $('fs').hidden=!fsOK;
 $('fs').addEventListener('click',()=>{try{const p=stage.requestFullscreen();if(p&&p.catch)p.catch(()=>{$('fs').hidden=true})}catch(e){$('fs').hidden=true}});
+// ---- back up / move records: every key the games write, as one code or file ----
+const KEEP=['arcade.','crater_','cr_','emberHollow.','gravityWell.','hexDefense','lantern_','merchantsLedger.','sandglass','wls:'];
+const mine=k=>KEEP.some(p=>k.startsWith(p));
+const b64=s=>{const u=new TextEncoder().encode(s);let b='';for(let i=0;i<u.length;i+=8192)b+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(b).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const unb64=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');const b=atob(s+'==='.slice((s.length+3)%4));return new TextDecoder().decode(Uint8Array.from(b,c=>c.charCodeAt(0)))};
+function snapshot(){const d={};try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&mine(k))d[k]=localStorage.getItem(k)}}catch(e){}return{arcade:1,at:new Date().toISOString(),d}}
+function parseBackup(t){
+ t=(t||'').trim();if(!t)throw new Error('Paste a code or open a file first.');
+ let o;
+ try{o=JSON.parse(t.startsWith('{')?t:unb64(t.replace(/^ARCADE1\./,'').replace(/\s+/g,'')))}catch(e){throw new Error('That is not an arcade backup code.')}
+ if(!o||o.arcade!==1||typeof o.d!=='object')throw new Error('That is not an arcade backup code.');
+ const d={};for(const k in o.d)if(mine(k)&&typeof o.d[k]==='string')d[k]=o.d[k];
+ return{at:o.at,d};
+}
+const bk=$('bk'),bkMsg=$('bkMsg'),say=(t,ok)=>{bkMsg.textContent=t;bkMsg.className='msg '+(ok?'ok':'bad')};
+function openBk(){const s=snapshot(),n=Object.keys(s.d).length;$('bkOut').value=n?'ARCADE1.'+b64(JSON.stringify(s)):'';$('bkOut').placeholder='No records on this device yet';$('bkIn').value='';say(n?n+' saved item'+(n>1?'s':'')+' on this device.':'',true);if(bk.showModal)bk.showModal();else bk.setAttribute('open','')}
+document.querySelectorAll('[data-bk]').forEach(b=>b.addEventListener('click',openBk));
+$('bkClose').addEventListener('click',()=>bk.close?bk.close():bk.removeAttribute('open'));
+$('bkCopy').addEventListener('click',()=>{const t=$('bkOut').value;if(!t){say('Nothing to copy yet.');return}
+ const done=()=>say('Copied. Paste it on your other device.',true),fall=()=>{$('bkOut').select();try{document.execCommand('copy');done()}catch(e){say('Select the code and copy it yourself.')}};
+ navigator.clipboard?navigator.clipboard.writeText(t).then(done,fall):fall()});
+$('bkSave').addEventListener('click',()=>{const s=snapshot();if(!Object.keys(s.d).length){say('Nothing to save yet.');return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(s,null,1)],{type:'application/json'}));a.download='arcade-records-'+s.at.slice(0,10)+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);say('Saved the file.',true)});
+$('bkFile').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{$('bkIn').value=t;say('File read. Press Load records.',true)},()=>say('Could not read that file.'));e.target.value=''});
+$('bkLoad').addEventListener('click',()=>{
+ let b;try{b=parseBackup($('bkIn').value)}catch(e){say(e.message);return}
+ const n=Object.keys(b.d).length;if(!n){say('That backup has no records in it.');return}
+ const when=b.at?new Date(b.at).toLocaleString():'an unknown date';
+ if(!confirm('Load '+n+' saved item'+(n>1?'s':'')+' from '+when+'?\nRecords for the same games on this device are replaced.'))return;
+ try{for(const k in b.d)localStorage.setItem(k,b.d[k])}catch(e){say('This browser would not save them (storage full or blocked).');return}
+ say('Loaded. Restarting the arcade…',true);setTimeout(()=>{location.hash='';location.reload()},700);
+});
 addEventListener('hashchange',show);
 // records update live: games write to storage from inside the frame, which fires 'storage' here
 addEventListener('storage',()=>render());

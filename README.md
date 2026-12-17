@@ -31,6 +31,7 @@ Then visit http://localhost:8000. Each game also runs on its own: open any file 
 ## Notes
 
 - Scores and progress are saved in the browser's `localStorage`; the launcher reads them to show your records beside each game.
+- **Back up or move records:** the link under the intro (or at the bottom of the game list on phones) gives a code, or a `.json` file, holding every arcade key in `localStorage` (prefixes listed in `KEEP` in `index.html`). Load it on another device to carry scores, unlocked levels and saved games over. Records for the same games are replaced; nothing else on the site is touched. Add a new game's storage prefix to `KEEP`.
 - `sw.js` is the service worker; `manifest.webmanifest` and `icons/` make the arcade installable. Add any new game file to the `FILES` list in `sw.js` so it is cached for offline play.
 - Everything works with touch, mouse and keyboard, from phone to desktop widths.
 
@@ -41,6 +42,7 @@ Then visit http://localhost:8000. Each game also runs on its own: open any file 
 - every game loads and takes taps and keys without a script error, on a phone held upright, a phone sideways and a desktop;
 - every title screen's start button can be reached on a phone held sideways in the browser (the tightest layout, about 740×240 inside the launcher), either on screen or by scrolling;
 - nothing scrolls sideways, the launcher opens every game, and `sw.js` and the manifest only name files that exist;
+- records survive a round trip through the backup code, junk codes are rejected, and keys from other sites on the same origin stay out;
 - Crater plays five whole CPU matches (2, 3 and 4 tanks, several sceneries and weathers) through a hook that only exists with `?test` in the URL, then starts the next round.
 - Crater's challenges: the daily is identical on every run and changes with the date; all 12 levels play to an end; the replay restores the field exactly; water halves blast damage and deep water blocks driving.
 
