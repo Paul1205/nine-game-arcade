@@ -1056,11 +1056,31 @@ const starsFor = (s, n) => n <= s.par ? 3 : n <= s.par + 2 ? 2 : 1;
 const starStr = n => '★'.repeat(n) + '☆'.repeat(3 - n);
 const levelStars = n => { const b = chalBest[chalKey(n)]; return b ? starsFor(chalSpec(n), b) : 0; };
 function withSeed(rng, fn) { const keep = Math.random; Math.random = rng; try { return fn(); } finally { Math.random = keep; } }
+function shotMiss(t, e) { // the closest a plain shell from t can land to e, with the wind as it is now
+  const ty = e.y - 10 * TS, dir = Math.sign(e.x - t.x) || 1;
+  let best = 1e9;
+  const shot = (A, pw) => { const r = simulate(t, A, pw); if (r) best = Math.min(best, Math.hypot(r.x - e.x, r.y - ty)); return r ? (r.x - e.x) * dir : 1e4; };
+  for (let a = 5; a <= 87 && best > 16; a += 2) {
+    const A = dir > 0 ? a : 180 - a;
+    let prev = null, pp = 0;
+    for (let pw = 15; pw <= 100 && best > 16; pw += 5) {
+      const dx = shot(A, pw);
+      if (prev !== null && prev < 0 && dx >= 0) { let lo = pp, hi = pw; for (let k = 0; k < 7; k++) { const mid = (lo + hi) / 2; if (shot(A, mid) < 0) lo = mid; else hi = mid; } }
+      prev = dx; pp = pw;
+    }
+  }
+  return best;
+}
 function startChallenge(id) {
   if (replay) endReplay();
   const s = chalSpec(id), keep = [sceneSel, weatherSel, slots];
   sceneSel = s.scene; weatherSel = s.weather; slots = ['human', 'cpu', s.targets > 1 ? 'cpu' : 'off', s.targets > 2 ? 'cpu' : 'off'];
-  try { withSeed(seeded(s.seed), () => { makeTanks(); newWind(true); }); } finally { [sceneSel, weatherSel, slots] = keep; }
+  try { // reroll the field (still from the seed) until a plain shell can hit every target from where you start
+    for (let k = 0; k < 10; k++) {
+      withSeed(seeded(k ? hashStr(s.seed + ':' + k) : s.seed), () => { makeTanks(); newWind(true); });
+      if (tanks.slice(1).every(e => shotMiss(tanks[0], e) < 18)) break; // 14 or so is a shell striking the hull
+    }
+  } finally { [sceneSel, weatherSel, slots] = keep; }
   tanks.forEach((t, i) => { if (i) { t.dummy = true; t.hp = t.disp = t.maxHp = s.hp; t.angle = 90; } });
   chal = { spec: s, shots: 0, rng: seeded(s.seed ^ 0x9e3779b9), done: null, newBest: false };
   projs = []; parts = []; flashes = []; floats = []; winner = null; turn = 0; lastShot = null; rec = null; killcam = null;
@@ -1931,7 +1951,8 @@ if (/[?&]test\b/.test(location.search)) window.__crater = {
   wind: () => wind, replay: () => startReplay(), get hasReplay() { return !!lastShot; },
   dmg: (i, d) => hurt(tanks[i], d), pour: (x0, x1, d) => { for (let x = x0; x <= x1; x++) wat[x] = d; wetAny = true; },
   drive: (dir, sec, i = turn) => { const t = tanks[i], x = t.x; for (let s = 0; s < sec; s += 1 / 60) drive(t, dir, 1 / 60); return t.x - x; },
-  blast: (x, y) => explode(x, y, WEAPONS[0])
+  blast: (x, y) => explode(x, y, WEAPONS[0]),
+  miss: i => shotMiss(tanks[0], tanks[i])
 };
 let last = performance.now();
 function frame(now) {

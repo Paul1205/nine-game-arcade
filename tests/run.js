@@ -167,11 +167,13 @@ async function craterTests(browser, base) {
     c.challenge('2030-01-01'); const a = look(); c.challenge('2030-01-01'); out.sameDaily = a === look();
     c.challenge('2030-01-02'); out.otherDaily = a !== look();
     for (let n = 1; n <= 12; n++) {
-      c.challenge(n); c.play(1);
+      c.challenge(n);
+      const miss = c.tanks().slice(1).map((_, i) => Math.round(c.miss(i + 1)));
+      c.play(1);
       const s = c.chal.spec, me = c.tanks()[0];
       let shots = 0;
       while (c.state === 'aim' && shots < 40) { const tg = c.tanks().find((t, i) => i && t.hp > 0) || me; c.shoot(tg.x > me.x ? 40 + shots * 3 : 140 - shots * 3, 45 + (shots * 9) % 50); c.play(20); shots++; }
-      out.levels.push({ n, targets: c.tanks().length - 1, want: s.targets, state: c.state, done: c.chal.done, shots: c.chal.shots, max: s.max });
+      out.levels.push({ n, miss, targets: c.tanks().length - 1, want: s.targets, state: c.state, done: c.chal.done, shots: c.chal.shots, max: s.max });
     }
     // replay of the last shot puts everything back as it was
     const before = JSON.stringify(c.tanks()), st = c.state;
@@ -190,6 +192,7 @@ async function craterTests(browser, base) {
   check(r.otherDaily, 'crater daily challenge changes with the date');
   for (const l of r.levels) {
     check(l.targets === l.want, `crater level ${l.n} has ${l.want} targets`, l.targets);
+    check(l.miss.every(m => m < 18), `crater level ${l.n}: every target can be hit from the start`, 'closest misses ' + l.miss.join(', '));
     check(l.state === 'over' && ['won', 'out', 'lost'].includes(l.done) && l.shots <= l.max, `crater level ${l.n} plays to an end`, JSON.stringify(l));
   }
   check(r.replaying && r.replayBack, 'crater replay runs and restores the field', JSON.stringify(r));
