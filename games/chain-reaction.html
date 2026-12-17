@@ -703,6 +703,34 @@ function frame(now) {
 resize(); toTitle(); updateHud();
 requestAnimationFrame(frame);
 })();
+
+// ---------- gamepad ----------
+// Pad buttons, the d-pad and the left stick become the keys this game already understands.
+(() => {
+  if (!navigator.getGamepads) return;
+  const K = (key, code) => ({ key, code: code || key });
+  const LEFT = K('ArrowLeft'), RIGHT = K('ArrowRight'), UP = K('ArrowUp'), DOWN = K('ArrowDown');
+  const BTN = { 0: K(' ', 'Space'), 3: K('r', 'KeyR'), 9: K('p', 'KeyP'), 12: UP, 13: DOWN, 14: LEFT, 15: RIGHT }, STICK = true;
+  let held = new Map();
+  const send = (type, k) => document.body.dispatchEvent(new KeyboardEvent(type, { key: k.key, code: k.code, bubbles: true, cancelable: true }));
+  (function poll() {
+    requestAnimationFrame(poll);
+    let pads; try { pads = navigator.getGamepads(); } catch (e) { return; }
+    const now = new Map();
+    for (const p of pads) {
+      if (!p || !p.connected) continue;
+      p.buttons.forEach((b, i) => { const k = BTN[i]; if (k && (b.pressed || b.value > 0.5)) now.set(k.code, k); });
+      if (STICK) {
+        const x = p.axes[0] || 0, y = p.axes[1] || 0;
+        if (x < -0.5) now.set(LEFT.code, LEFT); else if (x > 0.5) now.set(RIGHT.code, RIGHT);
+        if (y < -0.5) now.set(UP.code, UP); else if (y > 0.5) now.set(DOWN.code, DOWN);
+      }
+    }
+    for (const [c, k] of now) if (!held.has(c)) send('keydown', k);
+    for (const [c, k] of held) if (!now.has(c)) send('keyup', k);
+    held = now;
+  })();
+})();
 </script>
 </body>
 </html>

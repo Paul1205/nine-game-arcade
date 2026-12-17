@@ -144,6 +144,65 @@ async function backupTest(browser, base) {
   await ctx.close();
 }
 
+// a fake gamepad: window.__pad.press(i) / release(i) / stick(x, y)
+const PAD = `(() => {
+  const pad = { id: 'test pad', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: [...Array(17)].map(() => ({ pressed: false, value: 0 })) };
+  navigator.getGamepads = () => [pad, null, null, null];
+  window.__pad = { press: i => { pad.buttons[i] = { pressed: true, value: 1 }; }, release: i => { pad.buttons[i] = { pressed: false, value: 0 }; }, stick: (x, y) => { pad.axes[0] = x; pad.axes[1] = y; } };
+})();`;
+async function gamepadTests(browser, base) {
+  const go = async (g, q = '') => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+    await ctx.addInitScript(PAD);
+    const page = await ctx.newPage(), errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto(`${base}/games/${g}.html${q}`); await page.waitForTimeout(500);
+    const tap = async (i, ms = 120) => { await page.evaluate(i => window.__pad.press(i), i); await page.waitForTimeout(ms); await page.evaluate(i => window.__pad.release(i), i); await page.waitForTimeout(150); };
+    return { ctx, page, errors, tap };
+  };
+  { // Crater: A starts a match from the menu, LB drives, X changes weapon, d-pad turns the barrel
+    const { ctx, page, errors, tap } = await go('artillery', '?test');
+    await page.evaluate(() => { localStorage.setItem('crater_slots', '["human","human","off","off"]'); }); await page.reload(); await page.waitForTimeout(500);
+    await tap(0); await page.waitForTimeout(1800);
+    check(await page.evaluate(() => window.__crater.state) === 'aim', 'gamepad A starts Crater', await page.evaluate(() => window.__crater.state));
+    const x0 = await page.evaluate(() => window.__crater.tanks()[window.__crater.turn].x);
+    await tap(4, 700);
+    const x1 = await page.evaluate(() => window.__crater.tanks()[window.__crater.turn].x);
+    check(x1 < x0 - 3, 'gamepad LB drives the tank', `${x0} -> ${x1}`);
+    const a0 = await page.evaluate(() => document.getElementById('aV').textContent);
+    await tap(14, 600);
+    const a1 = await page.evaluate(() => document.getElementById('aV').textContent);
+    check(a0 !== a1, 'gamepad d-pad turns the barrel', `${a0} -> ${a1}`);
+    const w0 = await page.evaluate(() => document.getElementById('wpn').textContent);
+    await tap(2);
+    check(w0 !== await page.evaluate(() => document.getElementById('wpn').textContent), 'gamepad X changes weapon');
+    await tap(0); await page.waitForTimeout(300);
+    check(await page.evaluate(() => window.__crater.state) === 'fly', 'gamepad A fires');
+    check(errors.length === 0, 'gamepad Crater no errors', errors.join(' | '));
+    await ctx.close();
+  }
+  for (const g of ['gravity-well', 'chain-reaction']) { // A leaves the title screen: the picture changes
+    const { ctx, page, errors, tap } = await go(g);
+    const before = await page.screenshot();
+    await tap(0); await page.waitForTimeout(800);
+    const after = await page.screenshot();
+    check(!before.equals(after), `gamepad A starts ${g}`);
+    check(errors.length === 0, `gamepad ${g} no errors`, errors.join(' | '));
+    await ctx.close();
+  }
+  { // Lantern: the stick walks
+    const { ctx, page, errors, tap } = await go('lantern');
+    await tap(0); await page.waitForTimeout(400);
+    const a = await page.screenshot();
+    await page.evaluate(() => window.__pad.stick(1, 0)); await page.waitForTimeout(700); await page.evaluate(() => window.__pad.stick(0, 0));
+    await page.evaluate(() => window.__pad.stick(0, 1)); await page.waitForTimeout(700); await page.evaluate(() => window.__pad.stick(0, 0));
+    await page.waitForTimeout(300);
+    check(!a.equals(await page.screenshot()), 'gamepad stick moves in lantern');
+    check(errors.length === 0, 'gamepad lantern no errors', errors.join(' | '));
+    await ctx.close();
+  }
+}
+
 function offlineListTest() {
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   const list = JSON.parse('[' + sw.match(/const FILES = \[([\s\S]*?)\];/)[1].replace(/'/g, '"') + ']');
@@ -237,6 +296,7 @@ async function craterTests(browser, base) {
     await craterTests(browser, base);
     await launcherTests(browser, base);
     await backupTest(browser, base);
+    await gamepadTests(browser, base);
     await gameTests(browser, base);
   } catch (e) {
     check(false, 'test run crashed', e.stack);
